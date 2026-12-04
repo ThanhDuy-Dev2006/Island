@@ -1467,7 +1467,7 @@ pub fn check_app_update(repo: Option<String>, current_ver: &str) -> UpdateCheckR
             "-H",
             "Accept: application/vnd.github+json",
             "-A",
-            "Island/1.2.0",
+            "Island/1.2.1",
             &api_url,
         ])
         .output();

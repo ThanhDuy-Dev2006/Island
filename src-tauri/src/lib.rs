@@ -42,6 +42,7 @@ static MAC_SHORTCUTS_ENABLED: AtomicBool = AtomicBool::new(false);
 static ISLAND_VISIBLE: AtomicBool = AtomicBool::new(true);
 static HOT_CORNERS: Mutex<[String; 4]> = Mutex::new([String::new(), String::new(), String::new(), String::new()]);
 static SHELL_RECTS: Mutex<Option<HashMap<String, Vec<[f64; 4]>>>> = Mutex::new(None);
+static SHELL_RECTS_VER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static WIDGETS_TOPMOST: AtomicBool = AtomicBool::new(false);
 
 /// Vùng màn hình (toạ độ vật lý) đang chứa tai thỏ
@@ -288,7 +289,7 @@ fn curl_get(url: &str, referer: Option<&str>) -> Option<String> {
         .arg("-H")
         .arg("Lrclib-Client: Island/1.2")
         .arg("-A")
-        .arg("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Island/1.2.0");
+        .arg("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Island/1.2.1");
     if let Some(r) = referer {
         cmd.arg("-e").arg(r);
     }
@@ -778,8 +779,8 @@ fn parse_lrc_string(raw_lrc: &str) -> Vec<LyricLine> {
 
 fn strip_noise_words_only(input: &str) -> String {
     let mut s = input.to_string();
-    // Cắt bỏ đoạn trích câu hát sau ký hiệu ♫ hoặc ♪ trên tiêu đề YouTube (VD: "Nếu Ta Ngược Lối - Đinh Tùng Huy ♫ Tự Cho Nhau...")
-    for sym in ['♫', '♪', '♬', '♩'] {
+    // Cắt bỏ đoạn trích câu hát sau ký hiệu nốt nhạc trên tiêu đề YouTube (VD: "Nếu Ta Ngược Lối - Đinh Tùng Huy")
+    for sym in ['\u{266B}', '\u{266A}', '\u{266C}', '\u{2669}'] {
         if let Some(idx) = s.find(sym) {
             if idx >= 3 {
                 s.truncate(idx);
@@ -844,7 +845,7 @@ fn strip_noise_words_only(input: &str) -> String {
 
 fn strip_brackets_and_noise(input: &str) -> String {
     let mut s = input.to_string();
-    for sym in ['♫', '♪', '♬', '♩'] {
+    for sym in ['\u{266B}', '\u{266A}', '\u{266C}', '\u{2669}'] {
         if let Some(idx) = s.find(sym) {
             if idx >= 3 {
                 s.truncate(idx);
@@ -1644,7 +1645,7 @@ fn resolve_mashup_x_lyrics(
     for (idx, (name, lines)) in fetched_parts.into_iter().enumerate() {
         combined.push(LyricLine {
             time: current_offset,
-            text: format!("🎵 {}", name),
+            text: name.clone(),
         });
         let first_t = lines.first().map(|l| l.time).unwrap_or(0.0);
         let shift_in_part = if idx > 0 && first_t > 8.0 {
@@ -1831,7 +1832,7 @@ fn resolve_youtube_description_lyrics(
             .enumerate()
             .map(|(i, (start_sec, song_name))| LyricLine {
                 time: *start_sec,
-                text: format!("🎵 {:02}. {}", i + 1, song_name),
+                text: format!("{:02}. {}", i + 1, song_name),
             })
             .collect();
 
@@ -1852,7 +1853,7 @@ fn resolve_youtube_description_lyrics(
                             0,
                             LyricLine {
                                 time: 0.0,
-                                text: format!("🎵 {} ({})", strip_brackets_and_noise(title), orig_name),
+                                text: format!("{} ({})", strip_brackets_and_noise(title), orig_name),
                             },
                         );
                         return Some(("YouTube + NetEase LRC".to_string(), lrc_lines));
@@ -2834,7 +2835,7 @@ fn reverse_geocode_vi(lat: f64, lon: f64) -> Option<(String, String)> {
         "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={:.5}&lon={:.5}&accept-language=vi",
         lat, lon
     );
-    let raw = curl_get_with_ua(&url, "Island/1.2.0 (Windows)", 6)?;
+    let raw = curl_get_with_ua(&url, "Island/1.2.1 (Windows)", 6)?;
     let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
     let addr = v.get("address");
 
@@ -2926,7 +2927,7 @@ async fn detect_device_location(
             (la, lo, "Vị trí GPS của bạn".to_string(), "GPS Thiết bị".to_string())
         } else {
             let mut found: Option<(f64, f64, String)> = None;
-            if let Some(raw) = curl_get_with_ua("https://ipwho.is/", "Island/1.2.0 (Windows)", 5) {
+            if let Some(raw) = curl_get_with_ua("https://ipwho.is/", "Island/1.2.1 (Windows)", 5) {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
                     let ok = v.get("success").and_then(|s| s.as_bool()).unwrap_or(true);
                     if ok {
@@ -2946,7 +2947,7 @@ async fn detect_device_location(
                 }
             }
             if found.is_none() {
-                if let Some(raw) = curl_get_with_ua("https://ipapi.co/json/", "Island/1.2.0 (Windows)", 5) {
+                if let Some(raw) = curl_get_with_ua("https://ipapi.co/json/", "Island/1.2.1 (Windows)", 5) {
                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
                         if let (Some(la), Some(lo)) = (
                             v.get("latitude").and_then(|x| x.as_f64()),
@@ -3393,6 +3394,47 @@ fn get_water_history() -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
+fn normalize_windows_run_exe_path(path: &std::path::Path) -> Result<String, String> {
+    let raw = path
+        .to_str()
+        .ok_or_else(|| "Invalid exe path".to_string())?
+        .trim()
+        .trim_matches('"');
+    let clean = if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{}", unc)
+    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        raw.to_string()
+    };
+    let clean = clean.trim().to_string();
+    if clean.is_empty() {
+        return Err("Empty exe path".to_string());
+    }
+    Ok(clean)
+}
+
+fn format_windows_run_value(clean_exe: &str) -> String {
+    format!("\"{}\"", clean_exe.trim().trim_matches('"'))
+}
+
+fn parse_windows_run_exe_path(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(after_quote) = trimmed.strip_prefix('"') {
+        if let Some(end_q) = after_quote.find('"') {
+            return after_quote[..end_q].trim().to_string();
+        }
+    }
+    if let Some(idx) = trimmed.to_ascii_lowercase().find(".exe") {
+        return trimmed[..idx + 4].trim().to_string();
+    }
+    trimmed.split_whitespace().next().unwrap_or("").to_string()
+}
+
+fn is_startup_approved_enabled(bytes: &[u8]) -> bool {
+    bytes.is_empty() || (bytes[0] & 0x01) == 0
+}
+
 #[tauri::command]
 fn set_autostart(enable: bool) -> Result<bool, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -3400,25 +3442,17 @@ fn set_autostart(enable: bool) -> Result<bool, String> {
     let approved_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     let (run_key, _) = hkcu.create_subkey(run_path).map_err(|e| e.to_string())?;
 
-    // Lấy đường dẫn exe thực tế (canonicalize để resolve symlink/junction)
     let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_path = exe_path.canonicalize().unwrap_or(exe_path);
-    let exe_str = exe_path.to_str().ok_or("Invalid exe path")?;
-
-    // Tự động làm mới entry khởi động Windows cho Island
+    let clean_exe = normalize_windows_run_exe_path(&exe_path)?;
 
     if enable {
-        // Ghi registry Run entry với đường dẫn đầy đủ (có dấu ngoặc kép nếu có space)
-        let value = if exe_str.contains(' ') {
-            format!("\"{}\"", exe_str)
-        } else {
-            exe_str.to_string()
-        };
+        let value = format_windows_run_value(&clean_exe);
         run_key.set_value("Island", &value)
             .map_err(|e| e.to_string())?;
-        
+
         // Đặt StartupApproved = enabled (02 00 00 00 ... 12 bytes)
-        // Byte đầu = 02 nghĩa là "enabled", 03 = "disabled"
+        // Byte đầu chẵn (02) = enabled, lẻ (01/03/05...) = disabled
         if let Ok((approved_key, _)) = hkcu.create_subkey(approved_path) {
             let enabled_data: [u8; 12] = [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
             let val = winreg::RegValue {
@@ -3429,7 +3463,6 @@ fn set_autostart(enable: bool) -> Result<bool, String> {
         }
     } else {
         let _ = run_key.delete_value("Island");
-        // Xóa luôn approved entry
         if let Ok(approved_key) = hkcu.open_subkey_with_flags(approved_path, winreg::enums::KEY_WRITE) {
             let _ = approved_key.delete_value("Island");
         }
@@ -3442,16 +3475,16 @@ fn get_autostart_status() -> Result<bool, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let run_path = r"Software\Microsoft\Windows\CurrentVersion\Run";
     let approved_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    
+
     if let Ok(run_key) = hkcu.open_subkey(run_path) {
-        // Kiểm tra entry Island tồn tại
-        let val: Result<String, _> = run_key.get_value("Island");
-        if val.is_ok() {
-            // Kiểm tra thêm StartupApproved xem có bị disabled không
+        if let Ok(val) = run_key.get_value::<String, _>("Island") {
+            let parsed = parse_windows_run_exe_path(&val);
+            if parsed.is_empty() || parsed.starts_with(r"\\?\") || !std::path::Path::new(&parsed).exists() {
+                return Ok(false);
+            }
             if let Ok(approved_key) = hkcu.open_subkey(approved_path) {
                 if let Ok(data) = approved_key.get_raw_value("Island") {
-                    // Byte đầu = 03 nghĩa là disabled bởi user trong Settings
-                    if !data.bytes.is_empty() && data.bytes[0] == 0x03 {
+                    if !is_startup_approved_enabled(&data.bytes) {
                         return Ok(false);
                     }
                 }
@@ -3460,6 +3493,47 @@ fn get_autostart_status() -> Result<bool, String> {
         }
     }
     Ok(false)
+}
+
+fn reconcile_autostart_on_boot(base_dir: &std::path::Path) {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let run_path = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    let approved_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    // Tôn trọng lựa chọn tắt khởi động của người dùng trong Task Manager / Windows Settings
+    if let Ok(approved_key) = hkcu.open_subkey(approved_path) {
+        if let Ok(data) = approved_key.get_raw_value("Island") {
+            if !is_startup_approved_enabled(&data.bytes) {
+                return;
+            }
+        }
+    }
+
+    let run_val = hkcu
+        .open_subkey(run_path)
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("Island").ok());
+
+    if let Some(raw) = run_val {
+        let parsed = parse_windows_run_exe_path(&raw);
+        let needs_repair = parsed.is_empty()
+            || parsed.starts_with(r"\\?\")
+            || !raw.trim().starts_with('"')
+            || !std::path::Path::new(&parsed).exists();
+        if needs_repair {
+            let _ = set_autostart(true);
+        }
+        return;
+    }
+
+    let settings_path = base_dir.join("settings.txt");
+    if let Ok(raw_settings) = std::fs::read_to_string(settings_path) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw_settings) {
+            if v.get("autostart").and_then(|x| x.as_bool()) == Some(true) {
+                let _ = set_autostart(true);
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -3671,41 +3745,141 @@ fn save_google_tasks_config(cfg: &GoogleTasksConfig) -> Result<(), String> {
     std::fs::write(path, json.as_bytes()).map_err(|e| e.to_string())
 }
 
+fn parse_google_client_secret_json(raw: &str) -> Option<(String, String)> {
+    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let root = v.get("installed").or_else(|| v.get("web")).unwrap_or(&v);
+    let cid = root.get("client_id").and_then(|x| x.as_str()).map(|s| s.trim()).unwrap_or("");
+    let csec = root.get("client_secret").and_then(|x| x.as_str()).map(|s| s.trim()).unwrap_or("");
+    if cid.is_empty() || csec.is_empty() {
+        return None;
+    }
+    Some((cid.to_string(), csec.to_string()))
+}
+
+fn load_default_google_oauth_creds() -> (String, String) {
+    if let (Ok(eid), Ok(esec)) = (
+        std::env::var("ISLAND_GOOGLE_CLIENT_ID"),
+        std::env::var("ISLAND_GOOGLE_CLIENT_SECRET"),
+    ) {
+        let cid = eid.trim();
+        let csec = esec.trim();
+        if !cid.is_empty() && !csec.is_empty() {
+            return (cid.to_string(), csec.to_string());
+        }
+    }
+
+    let exact = app_file_path("client_secret.json");
+    if let Ok(raw) = std::fs::read_to_string(&exact) {
+        if let Some(pair) = parse_google_client_secret_json(&raw) {
+            return pair;
+        }
+    }
+
+    let dir = APP_DATA_DIR.get_or_init(resolve_app_data_dir);
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let fname = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if fname.starts_with("client_secret") && fname.ends_with(".json") {
+                if let Ok(raw) = std::fs::read_to_string(&path) {
+                    if let Some(pair) = parse_google_client_secret_json(&raw) {
+                        return pair;
+                    }
+                }
+            }
+        }
+    }
+
+    (
+        DEFAULT_GOOGLE_CLIENT_ID.trim().to_string(),
+        DEFAULT_GOOGLE_CLIENT_SECRET.trim().to_string(),
+    )
+}
+
+fn load_settings_google_oauth_creds() -> (String, String) {
+    let path = app_file_path("settings.txt");
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return (String::new(), String::new());
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return (String::new(), String::new());
+    };
+    let cid = v
+        .get("googleClientId")
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let csec = v
+        .get("googleClientSecret")
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    (cid, csec)
+}
+
 fn resolve_google_oauth_creds(
     cfg: &GoogleTasksConfig,
     override_id: Option<&str>,
     override_secret: Option<&str>,
 ) -> (String, String) {
-    let cid = override_id
+    let mut cid = override_id
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .or_else(|| {
             let s = cfg.client_id.trim();
             if s.is_empty() { None } else { Some(s) }
         })
-        .unwrap_or(DEFAULT_GOOGLE_CLIENT_ID)
+        .unwrap_or("")
         .to_string();
 
-    let csec = override_secret
+    let mut csec = override_secret
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .or_else(|| {
             let s = cfg.client_secret.trim();
             if s.is_empty() { None } else { Some(s) }
         })
-        .unwrap_or(DEFAULT_GOOGLE_CLIENT_SECRET)
+        .unwrap_or("")
         .to_string();
+
+    if cid.is_empty() || csec.is_empty() {
+        let (set_id, set_sec) = load_settings_google_oauth_creds();
+        if cid.is_empty() && !set_id.is_empty() {
+            cid = set_id;
+        }
+        if csec.is_empty() && !set_sec.is_empty() {
+            csec = set_sec;
+        }
+    }
+
+    if cid.is_empty() || csec.is_empty() {
+        let (def_id, def_sec) = load_default_google_oauth_creds();
+        if cid.is_empty() && !def_id.is_empty() {
+            cid = def_id;
+        }
+        if csec.is_empty() && !def_sec.is_empty() {
+            csec = def_sec;
+        }
+    }
 
     (cid, csec)
 }
 
 fn build_google_tasks_status(cfg: &GoogleTasksConfig) -> GoogleTasksStatus {
     let (cid, _) = resolve_google_oauth_creds(cfg, None, None);
+    let (def_id, def_sec) = load_default_google_oauth_creds();
     GoogleTasksStatus {
         connected: !cfg.refresh_token.trim().is_empty(),
         email: cfg.email.clone(),
         last_sync: cfg.last_sync.clone(),
-        has_default_creds: !DEFAULT_GOOGLE_CLIENT_ID.is_empty() && !DEFAULT_GOOGLE_CLIENT_SECRET.is_empty(),
+        has_default_creds: !def_id.is_empty() && !def_sec.is_empty(),
         client_id: cid,
     }
 }
@@ -3879,6 +4053,9 @@ fn refresh_google_access_token(cfg: &mut GoogleTasksConfig) -> Result<String, St
         return Err("Chưa liên kết tài khoản Google Tasks".to_string());
     }
     let (cid, csec) = resolve_google_oauth_creds(cfg, None, None);
+    if cid.is_empty() || csec.is_empty() {
+        return Err("Thiếu Client ID hoặc Client Secret cho Google OAuth. Hãy nạp client_secret.json trong Cài đặt → Lịch, Việc & Sức khỏe.".to_string());
+    }
     let form = format!(
         "client_id={}&client_secret={}&refresh_token={}&grant_type=refresh_token",
         url_encode(&cid),
@@ -3958,9 +4135,18 @@ async fn google_tasks_start_auth(
         if let Some(sec_val) = ov_sec {
             cfg.client_secret = sec_val.to_string();
         }
+        if cfg.client_id.trim().is_empty() || cfg.client_secret.trim().is_empty() {
+            let (set_id, set_sec) = load_settings_google_oauth_creds();
+            if cfg.client_id.trim().is_empty() && !set_id.is_empty() {
+                cfg.client_id = set_id;
+            }
+            if cfg.client_secret.trim().is_empty() && !set_sec.is_empty() {
+                cfg.client_secret = set_sec;
+            }
+        }
         let (eff_id, eff_sec) = resolve_google_oauth_creds(&cfg, ov_id, ov_sec);
         if eff_id.is_empty() || eff_sec.is_empty() {
-            return Err("Thiếu Client ID hoặc Client Secret cho Google OAuth".to_string());
+            return Err("Thiếu Client ID hoặc Client Secret cho Google OAuth. Hãy nạp tệp client_secret.json hoặc dán Client ID & Client Secret trong Cài đặt.".to_string());
         }
         let _ = save_google_tasks_config(&cfg);
 
@@ -4031,7 +4217,7 @@ async fn google_tasks_start_auth(
 
                     if let Some(err_str) = err_val {
                         let html = format!(
-                            "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0d1117;color:#f0f6fc;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center;padding:28px;border:1px solid #30363d;border-radius:14px;background:#161b22'><h2>❌ Liên kết bị hủy ({})</h2><p>Bạn có thể đóng tab này và quay lại Island.</p></div></body></html>",
+                            "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0d1117;color:#f0f6fc;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center;padding:28px;border:1px solid #30363d;border-radius:14px;background:#161b22'><h2 style='display:flex;align-items:center;justify-content:center;gap:8px'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#f87171' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='m15 9-6 6M9 9l6 6'/></svg>Liên kết bị hủy ({})</h2><p>Bạn có thể đóng tab này và quay lại Island.</p></div></body></html>",
                             err_str
                         );
                         let resp = format!(
@@ -4045,7 +4231,7 @@ async fn google_tasks_start_auth(
                     }
 
                     if ret_state.as_deref() != Some(state_token.as_str()) {
-                        let html = "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0d1117;color:#f0f6fc;display:grid;place-items:center;height:100vh;margin:0'><div><h2>⚠️ State xác thực không khớp</h2></div></body></html>";
+                        let html = "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0d1117;color:#f0f6fc;display:grid;place-items:center;height:100vh;margin:0'><div><h2 style='display:flex;align-items:center;gap:8px'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#fbbf24' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 8v5M12 16.5v.5'/></svg>State xác thực không khớp</h2></div></body></html>";
                         let resp = format!(
                             "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             html.as_bytes().len(),
@@ -4062,7 +4248,7 @@ async fn google_tasks_start_auth(
                             .map(|s| !s.contains("auth/tasks"))
                             .unwrap_or(false)
                         {
-                            let html = "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0d1117;color:#f0f6fc;display:grid;place-items:center;height:100vh;margin:0'><div style='max-width:460px;text-align:center;padding:28px;border:1px solid #f59e0b;border-radius:14px;background:#161b22'><h2 style='color:#fbbf24;margin:0 0 10px'>⚠️ Bạn chưa tích chọn quyền Google Tasks!</h2><p style='line-height:1.5;color:#cbd5e1'>Khi đăng nhập Google, ở bước cấp quyền bạn cần <b>tích vào ô vuông Google Tasks (Create, edit, organize, and delete all your tasks)</b> trước khi bấm <b>Continue / Tiếp tục</b>.</p><p style='color:#94a3b8;font-size:13px'>Hãy đóng tab này và bấm <b>Liên kết</b> lại trong Island.</p></div></body></html>";
+                            let html = "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0d1117;color:#f0f6fc;display:grid;place-items:center;height:100vh;margin:0'><div style='max-width:460px;text-align:center;padding:28px;border:1px solid #f59e0b;border-radius:14px;background:#161b22'><h2 style='color:#fbbf24;margin:0 0 10px;display:flex;align-items:center;justify-content:center;gap:8px'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 8v5M12 16.5v.5'/></svg>Bạn chưa tích chọn quyền Google Tasks!</h2><p style='line-height:1.5;color:#cbd5e1'>Khi đăng nhập Google, ở bước cấp quyền bạn cần <b>tích vào ô vuông Google Tasks (Create, edit, organize, and delete all your tasks)</b> trước khi bấm <b>Continue / Tiếp tục</b>.</p><p style='color:#94a3b8;font-size:13px'>Hãy đóng tab này và bấm <b>Liên kết</b> lại trong Island.</p></div></body></html>";
                             let resp = format!(
                                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                 html.as_bytes().len(),
@@ -4072,7 +4258,7 @@ async fn google_tasks_start_auth(
                             let _ = stream.flush();
                             return Err("Bạn chưa tích chọn ô cấp quyền Google Tasks trên trang Google. Hãy bấm Liên kết lại và tích vào ô vuông quyền Google Tasks!".to_string());
                         }
-                        let html = "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0b1020;color:#fff;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center;padding:30px 36px;border:1px solid rgba(56,189,248,.4);border-radius:16px;background:rgba(20,28,48,.92);box-shadow:0 12px 36px rgba(0,0,0,.5)'><h2 style='margin:0 0 8px;color:#38bdf8'>✅ Liên kết Google Tasks thành công!</h2><p style='margin:0;color:rgba(255,255,255,.78)'>Bạn có thể đóng tab trình duyệt này và quay lại Island.</p></div></body></html>";
+                        let html = "<!doctype html><html lang='vi'><meta charset='utf-8'><body style='font-family:Segoe UI,sans-serif;background:#0b1020;color:#fff;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center;padding:30px 36px;border:1px solid rgba(56,189,248,.4);border-radius:16px;background:rgba(20,28,48,.92);box-shadow:0 12px 36px rgba(0,0,0,.5)'><h2 style='margin:0 0 8px;color:#38bdf8;display:flex;align-items:center;justify-content:center;gap:8px'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='m5 12 4.5 4.5 9.5-9.5'/></svg>Liên kết Google Tasks thành công!</h2><p style='margin:0;color:rgba(255,255,255,.78)'>Bạn có thể đóng tab trình duyệt này và quay lại Island.</p></div></body></html>";
                         let resp = format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             html.as_bytes().len(),
@@ -4607,6 +4793,7 @@ fn ensure_secondary_notch_window(
     .map_err(|e| e.to_string())?;
 
     apply_dark_robot_icon(&w);
+    apply_webview_low_memory(&w);
     enforce_window_click_through(&w, true);
     setup_notch_window_events(&w, app_handle);
     Ok(w)
@@ -4821,6 +5008,7 @@ async fn open_settings_window(app_handle: tauri::AppHandle) -> Result<(), String
     .build()
     .map_err(|e| e.to_string())?;
     apply_dark_robot_icon(&w);
+    apply_webview_low_memory(&w);
     let w_for_evt = w.clone();
     w.on_window_event(move |evt| {
         match evt {
@@ -5003,77 +5191,6 @@ unsafe extern "system" {
         ppv: *mut *mut std::ffi::c_void,
     ) -> i32;
     fn GetClipboardSequenceNumber() -> u32;
-    fn OpenClipboard(h_wnd_new_owner: *mut std::ffi::c_void) -> i32;
-    fn CloseClipboard() -> i32;
-    fn GetClipboardData(u_format: u32) -> *mut std::ffi::c_void;
-    fn IsClipboardFormatAvailable(format: u32) -> i32;
-    fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
-    fn GlobalLock(h_mem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
-    fn GlobalUnlock(h_mem: *mut std::ffi::c_void) -> i32;
-}
-
-/// Đọc văn bản từ Windows Clipboard an toàn (tự động bỏ qua dữ liệu nhạy cảm của trình quản lý mật khẩu)
-fn read_clipboard_text_safe() -> Option<String> {
-    static CLIP_SENSITIVE_FMTS: std::sync::OnceLock<(u32, u32, u32)> = std::sync::OnceLock::new();
-    let &(fmt_exclude, fmt_ignore, fmt_can_include) = CLIP_SENSITIVE_FMTS.get_or_init(|| unsafe {
-        let to_w = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-        let f1 = RegisterClipboardFormatW(to_w("ExcludeClipboardContentFromMonitorProcessing").as_ptr());
-        let f2 = RegisterClipboardFormatW(to_w("Clipboard Viewer Ignore").as_ptr());
-        let f3 = RegisterClipboardFormatW(to_w("CanIncludeInClipboardHistory").as_ptr());
-        (f1, f2, f3)
-    });
-
-    const CF_UNICODETEXT: u32 = 13;
-    unsafe {
-        if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
-            return None;
-        }
-        if fmt_exclude != 0 && IsClipboardFormatAvailable(fmt_exclude) != 0 {
-            return None;
-        }
-        if fmt_ignore != 0 && IsClipboardFormatAvailable(fmt_ignore) != 0 {
-            return None;
-        }
-        if OpenClipboard(std::ptr::null_mut()) == 0 {
-            return None;
-        }
-        if fmt_can_include != 0 && IsClipboardFormatAvailable(fmt_can_include) != 0 {
-            let h_inc = GetClipboardData(fmt_can_include);
-            if !h_inc.is_null() {
-                let p_inc = GlobalLock(h_inc) as *const u32;
-                if !p_inc.is_null() {
-                    let allow = *p_inc;
-                    let _ = GlobalUnlock(h_inc);
-                    if allow == 0 {
-                        let _ = CloseClipboard();
-                        return None;
-                    }
-                }
-            }
-        }
-
-        let mut out: Option<String> = None;
-        let h_data = GetClipboardData(CF_UNICODETEXT);
-        if !h_data.is_null() {
-            let ptr = GlobalLock(h_data) as *const u16;
-            if !ptr.is_null() {
-                let mut len = 0usize;
-                while len < 16384 && *ptr.add(len) != 0 {
-                    len += 1;
-                }
-                if len > 0 {
-                    let slice = std::slice::from_raw_parts(ptr, len);
-                    let text = String::from_utf16_lossy(slice).trim().to_string();
-                    if !text.is_empty() {
-                        out = Some(text);
-                    }
-                }
-                let _ = GlobalUnlock(h_data);
-            }
-        }
-        let _ = CloseClipboard();
-        out
-    }
 }
 
 unsafe fn com_release(obj: *mut std::ffi::c_void) {
@@ -5312,6 +5429,22 @@ fn set_system_volume(
         let _ = app_handle.emit("island-hw", &*hw);
     }
     Ok((pct, muted))
+}
+
+/// Áp dụng mức tiêu thụ RAM thấp chính thức của WebView2 (ICoreWebView2_19::SetMemoryUsageTargetLevel)
+fn apply_webview_low_memory(win: &tauri::WebviewWindow) {
+    let _ = win.with_webview(|wv| unsafe {
+        if let Ok(core) = wv.controller().CoreWebView2() {
+            if let Ok(core19) = windows::core::Interface::cast::<
+                webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_19,
+            >(&core)
+            {
+                let _ = core19.SetMemoryUsageTargetLevel(
+                    webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                );
+            }
+        }
+    });
 }
 
 /// Giải phóng bộ nhớ Working Set không dùng tới của cả tiến trình Rust lẫn cây tiến trình con WebView2
@@ -8051,6 +8184,7 @@ fn ensure_shell_window(app: &tauri::AppHandle, label: &str, url: &str, m: &tauri
         .resizable(false);
     if let Ok(w) = builder.build() {
         apply_dark_robot_icon(&w);
+        apply_webview_low_memory(&w);
         position_shell_window(&w, label, m);
         enforce_window_click_through(&w, true);
         if label == "desktop_widgets" {
@@ -8070,13 +8204,21 @@ fn ensure_shell_window(app: &tauri::AppHandle, label: &str, url: &str, m: &tauri
                 }
             }
         }
+        if AUTO_TRIM_MEMORY.load(Ordering::Relaxed) {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_millis(2500));
+                trim_process_tree_memory();
+            });
+        }
     }
 }
 
 fn destroy_shell_window(app: &tauri::AppHandle, label: &str) {
     if let Ok(mut g) = SHELL_RECTS.lock() {
         if let Some(map) = g.as_mut() {
-            map.remove(label);
+            if map.remove(label).is_some() {
+                SHELL_RECTS_VER.fetch_add(1, Ordering::Relaxed);
+            }
         }
     }
     if let Some(w) = app.get_webview_window(label) {
@@ -8086,6 +8228,47 @@ fn destroy_shell_window(app: &tauri::AppHandle, label: &str) {
 
 static OVERLAY_LAST_SHOWN_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static OVERLAY_FULL_VIEW: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+static OVERLAY_IDLE_GEN: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync::Mutex::new(None);
+
+fn bump_overlay_gen(label: &str) -> u64 {
+    let mut g = OVERLAY_IDLE_GEN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = g.get_or_insert_with(HashMap::new);
+    let next = map.get(label).copied().unwrap_or(0).wrapping_add(1);
+    map.insert(label.to_string(), next);
+    next
+}
+
+fn schedule_idle_overlay_reclaim(app: &tauri::AppHandle, label: &str) {
+    let seq = bump_overlay_gen(label);
+    if AUTO_TRIM_MEMORY.load(Ordering::Relaxed) {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(450));
+            trim_process_tree_memory();
+        });
+    }
+    let app_c = app.clone();
+    let lbl = label.to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(45));
+        let cur_seq = OVERLAY_IDLE_GEN
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|m| m.get(&lbl).copied()))
+            .unwrap_or(0);
+        if cur_seq != seq {
+            return;
+        }
+        if let Some(w) = app_c.get_webview_window(&lbl) {
+            if !w.is_visible().unwrap_or(false) {
+                let _ = w.destroy();
+                if AUTO_TRIM_MEMORY.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(250));
+                    trim_process_tree_memory();
+                }
+            }
+        }
+    });
+}
 
 fn overlay_now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -8113,6 +8296,7 @@ async fn toggle_overlay_internal(app: tauri::AppHandle, kind: String) -> Result<
         if is_vis {
             if label != "overlay_full" {
                 let _ = w.hide();
+                schedule_idle_overlay_reclaim(&app, label);
                 return Ok(());
             }
             let same_view = OVERLAY_FULL_VIEW
@@ -8121,9 +8305,11 @@ async fn toggle_overlay_internal(app: tauri::AppHandle, kind: String) -> Result<
                 .unwrap_or(false);
             if same_view {
                 let _ = w.hide();
+                schedule_idle_overlay_reclaim(&app, label);
                 return Ok(());
             }
         }
+        bump_overlay_gen(label);
         OVERLAY_LAST_SHOWN_MS.store(overlay_now_ms(), Ordering::Relaxed);
         if label == "overlay_full" {
             if let Ok(mut g) = OVERLAY_FULL_VIEW.lock() {
@@ -8142,6 +8328,7 @@ async fn toggle_overlay_internal(app: tauri::AppHandle, kind: String) -> Result<
         return Ok(());
     }
 
+    bump_overlay_gen(label);
     OVERLAY_LAST_SHOWN_MS.store(overlay_now_ms(), Ordering::Relaxed);
     if label == "overlay_full" {
         if let Ok(mut g) = OVERLAY_FULL_VIEW.lock() {
@@ -8162,18 +8349,23 @@ async fn toggle_overlay_internal(app: tauri::AppHandle, kind: String) -> Result<
         .map_err(|e| e.to_string())?;
 
     apply_dark_robot_icon(&w);
+    apply_webview_low_memory(&w);
     position_overlay_window(&w, label, &pos, &size, scale);
     enforce_window_click_through(&w, false);
     let w_evt = w.clone();
+    let app_evt = app.clone();
+    let lbl_evt = label.to_string();
     let hide_on_blur = label == "quick_search" || label == "quick_panel";
     w.on_window_event(move |evt| match evt {
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let _ = w_evt.hide();
+            schedule_idle_overlay_reclaim(&app_evt, &lbl_evt);
         }
         tauri::WindowEvent::Focused(false) if hide_on_blur => {
             if overlay_now_ms().saturating_sub(OVERLAY_LAST_SHOWN_MS.load(Ordering::Relaxed)) > 320 {
                 let _ = w_evt.hide();
+                schedule_idle_overlay_reclaim(&app_evt, &lbl_evt);
             }
         }
         _ => {}
@@ -8196,8 +8388,9 @@ fn position_overlay_window(
 ) {
     match label {
         "quick_panel" => {
-            let ww = (396.0 * scale) as u32;
-            let hh = (600.0 * scale) as u32;
+            let ww = (408.0 * scale) as u32;
+            let work_h = size.height.saturating_sub((92.0 * scale) as u32);
+            let hh = ((676.0 * scale) as u32).min(work_h.max((480.0 * scale) as u32));
             let x = pos.x + size.width as i32 - ww as i32 - (12.0 * scale) as i32;
             let y = pos.y + (38.0 * scale) as i32;
             let _ = w.set_size(tauri::Size::Physical(tauri::PhysicalSize { width: ww, height: hh }));
@@ -8637,12 +8830,14 @@ fn close_overlay_window(app: tauri::AppHandle, label: String) {
         for lbl in ["quick_search", "quick_panel", "overlay_full"] {
             if let Some(w) = app.get_webview_window(lbl) {
                 let _ = w.hide();
+                schedule_idle_overlay_reclaim(&app, lbl);
             }
         }
         return;
     }
     if let Some(w) = app.get_webview_window(&label) {
         let _ = w.hide();
+        schedule_idle_overlay_reclaim(&app, &label);
     }
 }
 
@@ -8734,6 +8929,7 @@ fn set_shell_interactive_rects(
     }
     if let Ok(mut g) = SHELL_RECTS.lock() {
         g.get_or_insert_with(HashMap::new).insert(label, rects);
+        SHELL_RECTS_VER.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -8757,18 +8953,18 @@ fn set_suppress_native_osd(enable: bool) {
 fn setup_system_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle();
 
-    let title_item = MenuItem::with_id(handle, "title", "🤖 Island v1.2.0", false, None::<&str>)?;
+    let title_item = MenuItem::with_id(handle, "title", "Island v1.2.1", false, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(handle)?;
-    let search_item = MenuItem::with_id(handle, "quick_search", "🔍 Quick Search (Ctrl+Space)", true, None::<&str>)?;
-    let panel_item = MenuItem::with_id(handle, "quick_panel", "🎚️ Quick Panel (Ctrl+Alt+C)", true, None::<&str>)?;
-    let widgets_item = MenuItem::with_id(handle, "open_widgets", "🧱 Thư viện Desktop Widgets...", true, None::<&str>)?;
+    let search_item = MenuItem::with_id(handle, "quick_search", "Quick Search (Ctrl+Space)", true, None::<&str>)?;
+    let panel_item = MenuItem::with_id(handle, "quick_panel", "Quick Panel (Ctrl+Alt+C)", true, None::<&str>)?;
+    let widgets_item = MenuItem::with_id(handle, "open_widgets", "Thư viện Desktop Widgets...", true, None::<&str>)?;
     let sep_mid = PredefinedMenuItem::separator(handle)?;
-    let settings_item = MenuItem::with_id(handle, "settings", "⚙️ Mở Cài đặt chi tiết...", true, None::<&str>)?;
-    let center_item = MenuItem::with_id(handle, "center", "🔄 Đưa tai thỏ về giữa màn hình", true, None::<&str>)?;
-    let toggle_item = MenuItem::with_id(handle, "toggle", "👁️ Ẩn / Hiện tai thỏ", true, None::<&str>)?;
-    let recover_item = MenuItem::with_id(handle, "recover", "🛟 Khôi phục Taskbar & Cửa sổ", true, None::<&str>)?;
+    let settings_item = MenuItem::with_id(handle, "settings", "Mở Cài đặt chi tiết...", true, None::<&str>)?;
+    let center_item = MenuItem::with_id(handle, "center", "Đưa tai thỏ về giữa màn hình", true, None::<&str>)?;
+    let toggle_item = MenuItem::with_id(handle, "toggle", "Ẩn / Hiện tai thỏ", true, None::<&str>)?;
+    let recover_item = MenuItem::with_id(handle, "recover", "Khôi phục Taskbar & Cửa sổ", true, None::<&str>)?;
     let sep2 = PredefinedMenuItem::separator(handle)?;
-    let quit_item = MenuItem::with_id(handle, "quit", "❌ Thoát Island", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(handle, "quit", "Thoát Island", true, None::<&str>)?;
 
     let menu = MenuBuilder::new(handle)
         .items(&[
@@ -9013,12 +9209,14 @@ pub fn run() {
             let base_dir = data_base_dir();
             island_shell::recover_leftover_taskbar(&base_dir);
             island_shell::recover_leftover_scene(&base_dir);
+            reconcile_autostart_on_boot(&base_dir);
             island_search::init_clip_store(base_dir);
             island_audio::start_loopback();
 
             let _ = setup_system_tray(app);
             if let Some(window) = app.get_webview_window("main") {
                 apply_dark_robot_icon(&window);
+                apply_webview_low_memory(&window);
                 let start_mon = window
                     .primary_monitor()
                     .ok()
@@ -9052,7 +9250,7 @@ pub fn run() {
                     std::thread::Builder::new()
                         .name("island-telemetry".into())
                         .spawn(move || {
-                            let com_tel = unsafe {
+                            let _com_tel = unsafe {
                                 windows::Win32::System::Com::CoInitializeEx(
                                     None,
                                     windows::Win32::System::Com::COINIT_MULTITHREADED,
@@ -9129,7 +9327,7 @@ pub fn run() {
                                 step = step.wrapping_add(1);
                             }
                             #[allow(unreachable_code)]
-                            if com_tel {
+                            if _com_tel {
                                 unsafe { windows::Win32::System::Com::CoUninitialize() };
                             }
                         })
@@ -9192,17 +9390,23 @@ pub fn run() {
                     let mut last_shell_trans: HashMap<String, bool> = HashMap::new();
                     let mut last_dock_edge = false;
                     let mut last_rail_edge = false;
+                    let mut prev_cursor_pt = (i32::MIN, i32::MIN);
+                    let mut last_shell_ver: u64 = 0;
+                    let mut last_shell_nonempty = false;
+                    let mut was_any_expanded = false;
+                    let mut last_trim_at = Instant::now();
 
                     loop {
                         let sleep_ms = if cursor_near_top || was_inside { 16 } else { 36 };
                         std::thread::sleep(Duration::from_millis(sleep_ms));
                         tick = tick.wrapping_add(1);
 
-                        if tick % 6000 == 0
+                        if tick % 1600 == 0
                             && !was_inside
                             && !cursor_near_top
                             && AUTO_TRIM_MEMORY.load(Ordering::Relaxed)
                         {
+                            last_trim_at = Instant::now();
                             trim_process_tree_memory();
                         }
 
@@ -9450,6 +9654,8 @@ pub fn run() {
                         if unsafe { GetCursorPos(&mut pt) }.is_err() {
                             continue;
                         }
+                        let cursor_moved = (pt.x, pt.y) != prev_cursor_pt;
+                        prev_cursor_pt = (pt.x, pt.y);
 
                         let lmb_raw = unsafe { GetAsyncKeyState(0x01) };
                         let rmb_raw = unsafe { GetAsyncKeyState(0x02) };
@@ -9492,33 +9698,64 @@ pub fn run() {
                         }
 
                         // Rà sát vùng tương tác cho các cửa sổ Shell phụ (chỉ chạy khi thực sự có cửa sổ Shell)
-                        if let Ok(smap) = SHELL_RECTS.lock().map(|g| g.clone().unwrap_or_default()) {
-                            if !smap.is_empty() {
-                                for slbl in ["dock", "rail", "desktop_widgets", "scene_strip"] {
-                                    if let Some(sw) = app_for_thread.get_webview_window(slbl) {
-                                        let mut inside_shell = false;
-                                        if let (Some(rects), Ok(hwnd)) = (smap.get(slbl), sw.hwnd()) {
-                                            let mut wr = RECT::default();
-                                            if unsafe { GetWindowRect(hwnd, &mut wr) }.is_ok() {
-                                                let sc = sw.scale_factor().unwrap_or(1.0);
-                                                for r in rects {
-                                                    let l = wr.left as f64 + r[0] * sc;
-                                                    let t = wr.top as f64 + r[1] * sc;
-                                                    let rr = wr.left as f64 + r[2] * sc;
-                                                    let b = wr.top as f64 + r[3] * sc;
-                                                    if px >= l && px <= rr && py >= t && py <= b {
-                                                        inside_shell = true;
-                                                        break;
+                        let cur_shell_ver = SHELL_RECTS_VER.load(Ordering::Relaxed);
+                        if cursor_moved
+                            || mouse_down
+                            || cur_shell_ver != last_shell_ver
+                            || (last_shell_nonempty && tick % 24 == 0)
+                        {
+                            let mut shell_decisions: Vec<(&'static str, bool)> = Vec::new();
+                            if let Ok(guard) = SHELL_RECTS.lock() {
+                                if let Some(smap) = guard.as_ref() {
+                                    last_shell_nonempty = !smap.is_empty();
+                                    if last_shell_nonempty {
+                                        for slbl in ["dock", "rail", "desktop_widgets", "scene_strip"] {
+                                            let mut inside_shell = false;
+                                            if let Some(rects) = smap.get(slbl) {
+                                                if let Some(sw) = app_for_thread.get_webview_window(slbl) {
+                                                    if let Ok(hwnd) = sw.hwnd() {
+                                                        let mut wr = RECT::default();
+                                                        if unsafe { GetWindowRect(hwnd, &mut wr) }.is_ok() {
+                                                            let sc = sw.scale_factor().unwrap_or(1.0);
+                                                            for r in rects {
+                                                                let l = wr.left as f64 + r[0] * sc;
+                                                                let t = wr.top as f64 + r[1] * sc;
+                                                                let rr = wr.left as f64 + r[2] * sc;
+                                                                let b = wr.top as f64 + r[3] * sc;
+                                                                if px >= l && px <= rr && py >= t && py <= b {
+                                                                    inside_shell = true;
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
+                                            shell_decisions.push((slbl, !inside_shell));
                                         }
-                                        let want_ignore = !inside_shell;
-                                        let changed = last_shell_trans.get(slbl).copied() != Some(want_ignore);
-                                        if changed || tick % 12 == 0 {
+                                    }
+                                } else {
+                                    last_shell_nonempty = false;
+                                }
+                            }
+                            last_shell_ver = cur_shell_ver;
+                            if last_shell_nonempty {
+                                for (slbl, want_ignore) in shell_decisions {
+                                    let changed = last_shell_trans.get(slbl).copied() != Some(want_ignore);
+                                    if changed || (tick % 24 == 0 && !want_ignore) {
+                                        if let Some(sw) = app_for_thread.get_webview_window(slbl) {
                                             enforce_window_click_through(&sw, want_ignore);
                                             last_shell_trans.insert(slbl.to_string(), want_ignore);
                                         }
+                                    }
+                                }
+                            } else {
+                                for (slbl, prev_ignore) in last_shell_trans.iter_mut() {
+                                    if !*prev_ignore {
+                                        if let Some(sw) = app_for_thread.get_webview_window(slbl) {
+                                            enforce_window_click_through(&sw, true);
+                                        }
+                                        *prev_ignore = true;
                                     }
                                 }
                             }
@@ -9546,6 +9783,18 @@ pub fn run() {
                             .unwrap_or_default();
 
                         let any_expanded = bounds_map.values().any(|b| b.expanded);
+                        if was_any_expanded
+                            && !any_expanded
+                            && AUTO_TRIM_MEMORY.load(Ordering::Relaxed)
+                            && last_trim_at.elapsed() >= Duration::from_secs(20)
+                        {
+                            last_trim_at = Instant::now();
+                            std::thread::spawn(|| {
+                                std::thread::sleep(Duration::from_millis(1800));
+                                trim_process_tree_memory();
+                            });
+                        }
+                        was_any_expanded = any_expanded;
 
                         let mut active_window_inside: Option<String> = None;
                         let mut near_any_top = false;
@@ -9553,14 +9802,14 @@ pub fn run() {
                             let b = bounds_map.get(&notch.label).copied().unwrap_or_default();
 
                             let eff_w = if b.expanded {
-                                b.width.max(480.0)
+                                b.width.clamp(220.0, 860.0)
                             } else {
-                                b.width.clamp(120.0, 360.0)
+                                b.width.clamp(70.0, 420.0)
                             };
                             let eff_h = if b.expanded {
-                                b.height.max(140.0)
+                                b.height.clamp(72.0, 720.0)
                             } else {
-                                b.height.clamp(24.0, 48.0)
+                                b.height.clamp(16.0, 56.0)
                             };
 
                             let notch_pad_w = 8.0;
@@ -10011,5 +10260,89 @@ mod island_tests {
 
         let paused_acf = "\"AppState\"\n{\n\t\"name\"\t\"Hades II\"\n\t\"StateFlags\"\t\"1536\"\n\t\"BytesDownloaded\"\t\"500\"\n\t\"BytesToDownload\"\t\"1000\"\n}";
         assert_eq!(island_dlwatch::steam_progress(paused_acf), None);
+    }
+
+    #[test]
+    fn autostart_normalizes_verbatim_and_checks_startup_approved() {
+        let verbatim = Path::new(r"\\?\C:\Program Files\Island\island.exe");
+        assert_eq!(
+            normalize_windows_run_exe_path(verbatim).unwrap(),
+            r"C:\Program Files\Island\island.exe"
+        );
+
+        let unc = Path::new(r"\\?\UNC\fileserver\apps\island.exe");
+        assert_eq!(
+            normalize_windows_run_exe_path(unc).unwrap(),
+            r"\\fileserver\apps\island.exe"
+        );
+
+        let normal = Path::new(r"D:\Apps\Island\island.exe");
+        assert_eq!(
+            normalize_windows_run_exe_path(normal).unwrap(),
+            r"D:\Apps\Island\island.exe"
+        );
+
+        assert_eq!(
+            format_windows_run_value(r"C:\Program Files\Island\island.exe"),
+            r#""C:\Program Files\Island\island.exe""#
+        );
+
+        assert_eq!(
+            parse_windows_run_exe_path(r#""C:\Program Files\Island\island.exe" --minimized"#),
+            r"C:\Program Files\Island\island.exe"
+        );
+        assert_eq!(
+            parse_windows_run_exe_path(r"\\?\D:\Apps\island.exe"),
+            r"\\?\D:\Apps\island.exe"
+        );
+
+        assert!(is_startup_approved_enabled(&[]));
+        assert!(is_startup_approved_enabled(&[0x02, 0, 0, 0]));
+        assert!(is_startup_approved_enabled(&[0x06, 0, 0, 0]));
+        assert!(is_startup_approved_enabled(&[0x00, 0, 0, 0]));
+        assert!(!is_startup_approved_enabled(&[0x01, 0, 0, 0]));
+        assert!(!is_startup_approved_enabled(&[0x03, 0, 0, 0]));
+        assert!(!is_startup_approved_enabled(&[0x05, 0, 0, 0]));
+    }
+
+    #[test]
+    fn google_oauth_json_parser_supports_installed_web_and_root() {
+        let installed_json = r#"{"installed":{"client_id":" 123-abc.apps.googleusercontent.com ","client_secret":" sec_installed "}}"#;
+        assert_eq!(
+            parse_google_client_secret_json(installed_json),
+            Some(("123-abc.apps.googleusercontent.com".into(), "sec_installed".into()))
+        );
+
+        let web_json = r#"{"web":{"client_id":"456-web","client_secret":"sec_web"}}"#;
+        assert_eq!(
+            parse_google_client_secret_json(web_json),
+            Some(("456-web".into(), "sec_web".into()))
+        );
+
+        let root_json = r#"{"client_id":"789-root","client_secret":"sec_root"}"#;
+        assert_eq!(
+            parse_google_client_secret_json(root_json),
+            Some(("789-root".into(), "sec_root".into()))
+        );
+
+        assert_eq!(parse_google_client_secret_json(r#"{"installed":{"client_id":"only"}}"#), None);
+        assert_eq!(parse_google_client_secret_json("not-json"), None);
+    }
+
+    #[test]
+    fn google_oauth_creds_override_takes_precedence() {
+        let cfg = GoogleTasksConfig {
+            client_id: "cfg-id".into(),
+            client_secret: "cfg-sec".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_google_oauth_creds(&cfg, Some(" ov-id "), Some(" ov-sec ")),
+            ("ov-id".into(), "ov-sec".into())
+        );
+        assert_eq!(
+            resolve_google_oauth_creds(&cfg, Some("  "), None),
+            ("cfg-id".into(), "cfg-sec".into())
+        );
     }
 }

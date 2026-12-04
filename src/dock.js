@@ -10,6 +10,23 @@ const previewPop = document.getElementById("dockPreviewPop");
 const downloadsPop = document.getElementById("dockDownloadsPop");
 const ctxMenu = document.getElementById("dockCtxMenu");
 
+const DOCK_ICONS = {
+  grid: `<rect x="3" y="3" width="7" height="7" rx="1.8" fill="currentColor" fill-opacity="0.14"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8" fill="currentColor" fill-opacity="0.14"/>`,
+  downloads: `<rect x="4" y="15" width="16" height="6" rx="2" fill="currentColor" fill-opacity="0.14" stroke="none"/><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/>`,
+  folder: `<path d="M3 7a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="currentColor" fill-opacity="0.14"/>`,
+  file: `<path d="M14 2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V8z" fill="currentColor" fill-opacity="0.14"/><path d="M14 2v6h6M8 13h8M8 17h5"/>`,
+  trash: `<path d="M4 7h16M9.5 7V4.5a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l1 12.5a2 2 0 0 0 2 1.5h5a2 2 0 0 0 2-1.5L17.5 7" fill="currentColor" fill-opacity="0.14"/><path d="M10 11v6M14 11v6"/>`,
+  trash_full: `<path d="M7.5 7l1.2-3.2 3.3 1.4 2.8-2 1.8 3.8" fill="currentColor" fill-opacity="0.14"/><path d="M4 7h16"/><path d="M6.5 7l1 12.5a2 2 0 0 0 2 1.5h5a2 2 0 0 0 2-1.5L17.5 7" fill="currentColor" fill-opacity="0.14"/><path d="M10 11v6M14 11v6"/>`,
+  sync: `<circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.14" stroke="none"/><path d="M21 12a9 9 0 0 0-15.4-6.4L3 8m0-4v4h4M3 12a9 9 0 0 0 15.4 6.4L21 16m0 4v-4h-4"/>`,
+  min: `<path d="M5 12h14"/>`,
+  close: `<path d="M6 6l12 12M18 6L6 18"/>`
+};
+
+function dockIcon(name, cls = "dk-svg") {
+  const body = DOCK_ICONS[name] || "";
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
 let dockSettings = {
   colorMode: "dark",
   accentColor: "auto",
@@ -33,6 +50,8 @@ let hoverTimer = null;
 let dragPinIdx = -1;
 let rectsRaf = null;
 let previewWin = null;
+let lastDockSig = "";
+const ICON_CACHE_MAX = 200;
 
 function applyThemeAndSizing() {
   const prefDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
@@ -55,7 +74,11 @@ function applyThemeAndSizing() {
 function updateDockVisibility() {
   const behavior = dockSettings.deckBehavior || "overlay";
   const shouldShow = behavior !== "smart" || smartEdgeVisible || isMouseInsideBar || !downloadsPop.hidden || !ctxMenu.hidden;
+  const wasHidden = dockBar?.classList.contains("auto-hidden");
   dockBar?.classList.toggle("auto-hidden", !shouldShow);
+  if (wasHidden && shouldShow) {
+    refreshWindows();
+  }
   scheduleSyncRects();
 }
 
@@ -82,10 +105,22 @@ function scheduleSyncRects() {
 async function getIcon(path) {
   if (!path) return null;
   const k = path.toLowerCase();
-  if (iconCache.has(k)) return iconCache.get(k);
+  if (iconCache.has(k)) {
+    const cached = iconCache.get(k);
+    iconCache.delete(k);
+    iconCache.set(k, cached);
+    return cached;
+  }
   const b64 = await invoke("get_shell_icon", { path, size: 48, thumb: false }).catch(() => null);
-  iconCache.set(k, b64 || null);
-  return b64 || null;
+  const val = b64 || null;
+  if (iconCache.has(k)) {
+    iconCache.delete(k);
+  } else if (iconCache.size >= ICON_CACHE_MAX) {
+    const oldestKey = iconCache.keys().next().value;
+    if (oldestKey !== undefined) iconCache.delete(oldestKey);
+  }
+  iconCache.set(k, val);
+  return val;
 }
 
 async function loadWindowsTaskbarPins() {
@@ -108,7 +143,7 @@ async function syncFromWindowsTaskbar() {
     pinnedApps = winPins;
     pinsCustomized = false;
     await savePins(false);
-    renderDock();
+    renderDock(true);
   }
 }
 
@@ -225,7 +260,7 @@ function buildDockButton({ name, path, targetPath, win, wins, isPinned, pinIndex
         const [moved] = pinnedApps.splice(dragPinIdx, 1);
         pinnedApps.splice(pinIndex, 0, moved);
         savePins(true);
-        renderDock();
+        renderDock(true);
       }
     });
   }
@@ -295,7 +330,7 @@ function buildDockButton({ name, path, targetPath, win, wins, isPinned, pinIndex
         onClick: () => {
           pinnedApps.splice(pinIndex, 1);
           savePins(true);
-          renderDock();
+          renderDock(true);
         }
       });
     } else if (path && !isRecent) {
@@ -304,12 +339,13 @@ function buildDockButton({ name, path, targetPath, win, wins, isPinned, pinIndex
         onClick: () => {
           pinnedApps.push({ name: name || win?.app_name || "App", path, target_path: path });
           savePins(true);
-          renderDock();
+          renderDock(true);
         }
       });
     }
     items.push({
-      label: "🔄 Đồng bộ ghim từ Taskbar Windows",
+      icon: "sync",
+      label: "Đồng bộ ghim từ Taskbar Windows",
       onClick: () => syncFromWindowsTaskbar()
     });
     if (path) {
@@ -370,7 +406,16 @@ function showCtxMenu(x, y, items) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "ctx-btn" + (it.danger ? " danger" : "");
-    b.textContent = it.label;
+    if (it.icon) {
+      const ic = document.createElement("span");
+      ic.className = "ctx-ico";
+      ic.innerHTML = dockIcon(it.icon, "dk-svg-sm");
+      const sp = document.createElement("span");
+      sp.textContent = it.label;
+      b.append(ic, sp);
+    } else {
+      b.textContent = it.label;
+    }
     b.addEventListener("click", async () => {
       hideCtxMenu();
       await it.onClick?.();
@@ -398,7 +443,17 @@ function hideDownloadsPop() {
   }
 }
 
-function renderDock() {
+function buildDockSignature() {
+  const pinsSig = pinnedApps.map((p) => `${p.name || ""}|${p.path || ""}|${p.target_path || ""}`).join(";");
+  const winsSig = openWindows.map((w) => `${w.hwnd || ""}|${w.path || ""}|${w.app_name || ""}`).join(";");
+  const recSig = recentClosed.map((r) => `${r.name || ""}|${r.path || ""}`).join(";");
+  return `${pinsSig}#${winsSig}#${recSig}#${dockSettings.deckShowRecents !== false ? 1 : 0}`;
+}
+
+function renderDock(force = false) {
+  const sig = buildDockSignature();
+  if (!force && sig === lastDockSig) return;
+  lastDockSig = sig;
   pinnedWrap.innerHTML = "";
   const matchedHwnds = new Set();
 
@@ -470,7 +525,7 @@ async function refreshTrashStatus() {
   const ico = document.getElementById("dockTrashIco");
   const badge = document.getElementById("dockTrashBadge");
   if (!st || !ico) return;
-  ico.textContent = st.is_full ? "🚮" : "🗑️";
+  ico.innerHTML = dockIcon(st.is_full ? "trash_full" : "trash");
   if (badge) {
     badge.hidden = !st.count;
     badge.textContent = String(st.count || 0);
@@ -488,7 +543,7 @@ document.getElementById("btnDockGrid")?.addEventListener("contextmenu", (e) => {
   e.stopPropagation();
   showCtxMenu(e.clientX, e.clientY, [
     { label: "Mở Lưới ứng dụng (App Grid)", onClick: () => invoke("toggle_overlay_window", { kind: "app_grid" }) },
-    { label: "🔄 Đồng bộ ghim từ Taskbar Windows", onClick: () => syncFromWindowsTaskbar() }
+    { icon: "sync", label: "Đồng bộ ghim từ Taskbar Windows", onClick: () => syncFromWindowsTaskbar() }
   ]);
 });
 
@@ -497,7 +552,7 @@ dockBar?.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   e.stopPropagation();
   showCtxMenu(e.clientX, e.clientY, [
-    { label: "🔄 Đồng bộ ghim từ Taskbar Windows", onClick: () => syncFromWindowsTaskbar() }
+    { icon: "sync", label: "Đồng bộ ghim từ Taskbar Windows", onClick: () => syncFromWindowsTaskbar() }
   ]);
 });
 
@@ -518,7 +573,8 @@ document.getElementById("btnDockDownloads")?.addEventListener("click", async (e)
       const row = document.createElement("div");
       row.className = "ddl-row";
       const ic = document.createElement("span");
-      ic.textContent = f.is_dir ? "📁" : "📄";
+      ic.className = "ddl-row-ico";
+      ic.innerHTML = dockIcon(f.is_dir ? "folder" : "file", "dk-svg-sm");
       const nm = document.createElement("span");
       nm.className = "ddl-row-name";
       nm.textContent = f.name || "";
@@ -604,7 +660,7 @@ listen("island-settings", (e) => {
   if (e?.payload?.settings) {
     Object.assign(dockSettings, e.payload.settings);
     applyThemeAndSizing();
-    renderDock();
+    renderDock(true);
   }
 }).catch(() => {});
 
@@ -620,6 +676,12 @@ window.addEventListener("resize", scheduleSyncRects);
   await loadPins();
   await refreshWindows();
   await refreshTrashStatus();
-  setInterval(refreshWindows, 1500);
-  setInterval(refreshTrashStatus, 6000);
+  setInterval(() => {
+    if (dockBar?.classList.contains("auto-hidden")) return;
+    refreshWindows();
+  }, 1500);
+  setInterval(() => {
+    if (dockBar?.classList.contains("auto-hidden")) return;
+    refreshTrashStatus();
+  }, 6000);
 })();

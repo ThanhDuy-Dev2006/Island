@@ -1,5 +1,5 @@
 // ============================================================
-// CỬA SỔ CÀI ĐẶT ISLAND v1.2.0 (GỌN RÀNG · TRỰC QUAN)
+// CỬA SỔ CÀI ĐẶT ISLAND v1.2.1 (GỌN RÀNG · TRỰC QUAN)
 // ============================================================
 const T = window.__TAURI__ || {};
 const invoke = T.core?.invoke || (async () => null);
@@ -218,12 +218,53 @@ const PAGES = [
 ];
 
 const BOTTOM_PAGES = [
-  { id: "about", label: "Giới thiệu", sub: "Thông tin phiên bản Island 1.2.0, kiến trúc hệ thống & cập nhật", icon: "about", color: "#636366" }
+  { id: "about", label: "Giới thiệu", sub: "Thông tin phiên bản Island 1.2.1, kiến trúc hệ thống & cập nhật", icon: "about", color: "#636366" }
 ];
 
 // ------------------------------------------------------------
 // Tiện ích & Lưu cấu hình (IPC tức thì 0ms, Debounce ghi đĩa 120ms)
 // ------------------------------------------------------------
+// ------------------------------------------------------------
+// Hệ thống Icon SVG đơn sắc chuẩn Lucian & Tiện ích UI
+// ------------------------------------------------------------
+const UX_SVG = {
+  sync: '<path d="M21 12a9 9 0 0 1-15.4 6.4M3 12a9 9 0 0 1 15.4-6.4"/><path d="M21 3v5h-5M3 21v-5h5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  cloud: '<path d="M17.5 19H7a4.5 4.5 0 0 1-.4-9A5.5 5.5 0 0 1 17.4 8.5 4 4 0 0 1 17.5 19z"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/>',
+  check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>',
+  spark: '<path d="M12 3c.7 4.4 4.1 7.8 8.5 8.5-4.4.7-7.8 4.1-8.5 8.5-.7-4.4-4.1-7.8-8.5-8.5 4.4-.7 7.8-4.1 8.5-8.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
+  cloudSun: '<path d="M12 3v1.5M5.6 5.6l1.1 1.1M18.4 5.6l-1.1 1.1M10 9.5a3.5 3.5 0 0 1 6.2 2A3.5 3.5 0 0 1 17 18H8.5a3.5 3.5 0 0 1-.3-7"/>',
+  rain: '<path d="M17.5 15H7a4 4 0 0 1-.4-8A5 5 0 0 1 16.4 6 3.5 3.5 0 0 1 17.5 15z"/><path d="m9 18-1.2 3M13 18l-1.2 3M17 18l-1.2 3"/>',
+  storm: '<path d="M17.5 14H7a4 4 0 0 1-.4-8A5 5 0 0 1 16.4 5 3.5 3.5 0 0 1 17.5 14z"/><path d="m13 14-2.5 4h3L11.5 22"/>',
+  snow: '<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>',
+  bolt: '<path d="M13 2 5 13h6l-1 9 8-11h-6z"/>',
+  leaf: '<path d="M19 4C11 4 5 9 5 17c4 0 10-2 14-13z"/><path d="M5 20c3-4 6-7 10-10"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+  water: '<path d="M12 3s6 6.5 6 11a6 6 0 1 1-12 0c0-4.5 6-11 6-11z"/>',
+  play: '<polygon points="7 5 19 12 7 19 7 5"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  trash: '<path d="M4 6h16M9 6V4h6v2M7 6l1 14h8l1-14"/>',
+  pin: '<path d="M12 21s-6-5.2-6-10.5a6 6 0 1 1 12 0C18 15.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
+  sliders: '<path d="M4 7h16M4 17h16M9 4v6M15 14v6"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  pet: '<circle cx="7" cy="7.5" r="1.6"/><circle cx="12" cy="5.5" r="1.6"/><circle cx="17" cy="7.5" r="1.6"/><path d="M12 10c3.2 0 5.5 2.4 5.5 5.2 0 1.8-1.4 3-3 3-.9 0-1.6-.4-2.5-.4s-1.6.4-2.5.4c-1.6 0-3-1.2-3-3C6.5 12.4 8.8 10 12 10z"/>',
+  capsule: '<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="1.5"/><path d="M12.5 12h4"/>',
+  dot: '<circle cx="12" cy="12" r="5"/>'
+};
+
+function uxSvg(name, size = 14) {
+  const path = UX_SVG[name] || UX_SVG.dot;
+  return `<span class="ux-ico" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+}
+
 function el(tag, cls, html) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -231,14 +272,303 @@ function el(tag, cls, html) {
   return e;
 }
 
-let toastTimer = null;
+/* Lucian UX/UI Prompt #435 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#435 */
+const toastState = { items: [], open: false, paused: false, leaveT: 0, wired: false };
+function layoutToasts() {
+  const rg = document.getElementById("toast");
+  if (!rg) return;
+  const H = 48;
+  const GAP = 8;
+  const MAX = 3;
+  const live = toastState.items.filter((t) => !t.gone);
+  const n = live.length;
+  live.forEach((t, k) => {
+    const i = n - 1 - k;
+    const y = toastState.open ? -i * (H + GAP) : -i * 10;
+    const s = toastState.open ? 1 : 1 - i * 0.055;
+    t.el.style.setProperty("--y", `${y}px`);
+    t.el.style.setProperty("--s", s.toFixed(3));
+    t.el.style.setProperty("--o", i < MAX ? "1" : "0");
+    t.el.style.zIndex = String(20 - i);
+    t.el.classList.toggle("is-back", !toastState.open && i > 0);
+  });
+  rg.style.height = `${toastState.open && n > 1 ? n * H + (n - 1) * GAP : H + 8}px`;
+}
+
+function dismissToast(t, dir = 0) {
+  if (!t || t.gone) return;
+  t.gone = true;
+  clearTimeout(t.tm);
+  const node = t.el;
+  node.style.pointerEvents = "none";
+  const done = () => {
+    node.remove();
+    const idx = toastState.items.indexOf(t);
+    if (idx >= 0) toastState.items.splice(idx, 1);
+    layoutToasts();
+  };
+  layoutToasts();
+  const rm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (rm || !node.animate) {
+    done();
+    return;
+  }
+  const y = node.style.getPropertyValue("--y") || "0px";
+  const s = node.style.getPropertyValue("--s") || "1";
+  if (dir) {
+    node.animate(
+      [
+        { transform: `translate3d(${t.dx || 0}px,${y},0) scale(${s})`, opacity: 1 },
+        { transform: `translate3d(${dir * 320}px,${y},0) scale(${s}) rotate(${dir * 5}deg)`, opacity: 0 }
+      ],
+      { duration: 220, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" }
+    ).onfinish = done;
+  } else {
+    node.animate(
+      [
+        { opacity: 1 },
+        { transform: `translate3d(0,calc(${y} + 12px),0) scale(${Number(s) * 0.94})`, opacity: 0 }
+      ],
+      { duration: 220, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" }
+    ).onfinish = done;
+  }
+}
+
+function wireToastRegion(rg) {
+  if (!rg || toastState.wired) return;
+  toastState.wired = true;
+  const arm = (t) => {
+    clearTimeout(t.tm);
+    t.t0 = Date.now();
+    if (!toastState.paused) {
+      t.tm = setTimeout(() => dismissToast(t), t.left);
+    }
+  };
+  toastState.arm = arm;
+  const setOpen = (v) => {
+    if (toastState.open === v) return;
+    toastState.open = v;
+    toastState.paused = v;
+    rg.classList.toggle("is-paused", v);
+    toastState.items.forEach((t) => {
+      if (t.gone) return;
+      if (v) {
+        clearTimeout(t.tm);
+        t.left = Math.max(500, t.left - (Date.now() - t.t0));
+      } else {
+        arm(t);
+      }
+    });
+    layoutToasts();
+  };
+  rg.addEventListener("pointerenter", () => { clearTimeout(toastState.leaveT); setOpen(true); });
+  rg.addEventListener("pointerleave", () => {
+    clearTimeout(toastState.leaveT);
+    toastState.leaveT = setTimeout(() => setOpen(false), 120);
+  });
+}
+
 function toast(msg) {
-  const t = document.getElementById("toast");
-  if (!t) return;
-  t.textContent = msg;
-  t.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+  const rg = document.getElementById("toast");
+  if (!rg) return;
+  wireToastRegion(rg);
+  const raw = String(msg || "").trim();
+  const isErr = /[\u274C]|thất bại|không thể|thiếu client/i.test(raw) || /^lỗi\b/i.test(raw);
+  const isWarn = !isErr && /[\u26A0]|chưa có|cảnh báo|hãy /i.test(raw);
+  const cleanText = raw.replace(/^[\u2705\u274C\u26A0\uFE0F\u23F3\u2714\u2713\u{1F504}\u2022]\s*/u, "").trim() || raw;
+
+  const node = document.createElement("div");
+  node.className = "u435-t" + (isErr ? " is-err" : (isWarn ? " is-warn" : ""));
+  node.setAttribute("role", "status");
+  const icoPath = isErr ? UX_SVG.x : (isWarn ? UX_SVG.alert : UX_SVG.check);
+  node.innerHTML =
+    `<span class="u435-ic" aria-hidden="true"><svg viewBox="0 0 24 24">${icoPath}</svg></span>` +
+    `<span class="u435-tx"></span>` +
+    `<button type="button" class="u435-x" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` +
+    `<span class="u435-pb" aria-hidden="true"><i style="animation-duration:3000ms"></i></span>`;
+  node.querySelector(".u435-tx").textContent = cleanText;
+
+  const t = { el: node, left: 3000, t0: Date.now(), gone: false, dx: 0 };
+  node.querySelector(".u435-x").addEventListener("click", () => dismissToast(t));
+
+  let dragging = false;
+  let x0 = 0;
+  node.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button") || t.gone) return;
+    dragging = true;
+    x0 = e.clientX;
+    t.dx = 0;
+    node.classList.add("is-drag");
+    try { node.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  node.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    t.dx = e.clientX - x0;
+    node.style.setProperty("--x", `${t.dx.toFixed(1)}px`);
+    node.style.opacity = String(Math.max(0.35, 1 - Math.abs(t.dx) / 280));
+  });
+  const endSwipe = () => {
+    if (!dragging) return;
+    dragging = false;
+    node.style.opacity = "";
+    if (Math.abs(t.dx) > 72) {
+      dismissToast(t, t.dx > 0 ? 1 : -1);
+      return;
+    }
+    node.classList.remove("is-drag");
+    node.style.setProperty("--x", "0px");
+    t.dx = 0;
+  };
+  node.addEventListener("pointerup", endSwipe);
+  node.addEventListener("pointercancel", endSwipe);
+
+  toastState.items.push(t);
+  node.style.setProperty("--y", "40px");
+  node.style.setProperty("--s", ".92");
+  node.style.setProperty("--o", "0");
+  node.style.transition = "none";
+  rg.appendChild(node);
+  void node.offsetWidth;
+  node.style.transition = "";
+  toastState.arm(t);
+  const live = toastState.items.filter((x) => !x.gone);
+  if (live.length > 3) dismissToast(live[0]);
+  layoutToasts();
+}
+
+/* Lucian UX/UI Prompt #433 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#433 */
+function attachSwitchPress(sw) {
+  sw.addEventListener("pointerdown", (e) => {
+    if (e.button === 0 && !sw.disabled) sw.classList.add("is-press");
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => {
+    sw.addEventListener(ev, () => sw.classList.remove("is-press"));
+  });
+  sw.addEventListener("keydown", (e) => {
+    if (e.key === " " && !sw.disabled) sw.classList.add("is-press");
+  });
+  sw.addEventListener("keyup", () => sw.classList.remove("is-press"));
+}
+
+/* Lucian UX/UI Prompt #416 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#416 */
+function attachSegThumb(seg) {
+  const btns = Array.from(seg.querySelectorAll("button"));
+  if (!btns.length) return;
+  const th = document.createElement("span");
+  th.className = "u416-th";
+  th.setAttribute("aria-hidden", "true");
+  seg.insertBefore(th, seg.firstChild);
+  seg.classList.add("has-thumb");
+
+  let curIdx = Math.max(0, btns.findIndex((b) => b.classList.contains("on")));
+  const positionThumb = (idx, animate = true) => {
+    const t = btns[idx];
+    const W = seg.clientWidth;
+    if (!t || !W || !t.offsetWidth) return false;
+    if (!animate) th.style.transition = "none";
+    const dir = idx >= curIdx ? 1 : -1;
+    th.style.setProperty("--tl", dir > 0 ? "0.52s" : "0.34s");
+    th.style.setProperty("--tr", dir > 0 ? "0.34s" : "0.52s");
+    th.style.setProperty("--l", `${t.offsetLeft}px`);
+    th.style.setProperty("--r", `${Math.max(2, W - t.offsetLeft - t.offsetWidth)}px`);
+    if (!animate) {
+      void th.offsetWidth;
+      th.style.transition = "";
+    }
+    curIdx = idx;
+    return true;
+  };
+
+  btns.forEach((b, idx) => {
+    b.addEventListener("click", () => positionThumb(idx, true));
+  });
+
+  requestAnimationFrame(() => {
+    if (!seg.isConnected) return;
+    curIdx = Math.max(0, btns.findIndex((b) => b.classList.contains("on")));
+    positionThumb(curIdx, false);
+  });
+}
+
+/* Lucian UX/UI Prompt #401 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#401 */
+function createGoogleAuthBtn(isBusy) {
+  const b = el("button", "u401-b" + (isBusy ? " is-busy" : ""));
+  b.type = "button";
+  if (isBusy) {
+    b.disabled = true;
+    b.setAttribute("aria-busy", "true");
+  }
+  b.innerHTML =
+    '<span class="u401-ic" aria-hidden="true">' +
+      '<svg class="u401-g" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>' +
+      '<svg class="u401-arc" viewBox="0 0 20 20"><g><circle cx="10" cy="10" r="8" stroke="#EA4335" stroke-dashoffset="0"/><circle cx="10" cy="10" r="8" stroke="#4285F4" stroke-dashoffset="-12.57"/><circle cx="10" cy="10" r="8" stroke="#34A853" stroke-dashoffset="-25.13"/><circle cx="10" cy="10" r="8" stroke="#FBBC05" stroke-dashoffset="-37.7"/></g></svg>' +
+      '<svg class="u401-ck" viewBox="0 0 20 20"><path d="M4.8 10.4l3.4 3.4 7-7.4"/></svg>' +
+    '</span>' +
+    '<span class="u401-lb"><span class="s0">Đăng nhập với Google</span><span class="s1" aria-hidden="true">Đang kết nối…</span><span class="s2" aria-hidden="true">Đã liên kết</span></span>';
+  return b;
+}
+
+/* Lucian UX/UI Prompt #438 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#438 */
+function createMorphActionBtn(labelHtml, onRun) {
+  const b = el("button", "u438-b");
+  b.type = "button";
+  b.dataset.s = "idle";
+  b.innerHTML =
+    `<span class="u438-l">${labelHtml}</span>` +
+    '<i class="u438-sp" aria-hidden="true"></i>' +
+    '<svg class="u438-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4.5 4.5 8.5-9.5"/></svg>' +
+    '<i class="u438-ring" aria-hidden="true"></i>';
+  const lbl = b.querySelector(".u438-l");
+  let fullW = 0;
+  const measure = () => {
+    if (b.dataset.s !== "idle") return;
+    b.style.setProperty("--w", "auto");
+    const w = lbl.getBoundingClientRect().width;
+    if (w > 0) {
+      fullW = Math.ceil(w);
+      b.style.setProperty("--w", `${fullW}px`);
+    }
+  };
+  requestAnimationFrame(measure);
+  b.addEventListener("pointerdown", (e) => {
+    if (e.button === 0 && b.dataset.s === "idle") b.classList.add("is-down");
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => {
+    b.addEventListener(ev, () => b.classList.remove("is-down"));
+  });
+  b.addEventListener("click", async () => {
+    if (b.dataset.s !== "idle") return;
+    if (!fullW) measure();
+    b.classList.remove("is-down", "is-grow");
+    b.dataset.s = "busy";
+    b.setAttribute("aria-busy", "true");
+    b.style.setProperty("--w", "32px");
+    let ok = true;
+    try {
+      const res = await onRun(b);
+      if (res === false) ok = false;
+    } catch (_) {
+      ok = false;
+    }
+    if (!b.isConnected) return;
+    b.removeAttribute("aria-busy");
+    if (ok) {
+      b.dataset.s = "ok";
+      setTimeout(() => {
+        if (!b.isConnected) return;
+        b.classList.add("is-grow");
+        b.dataset.s = "idle";
+        b.style.setProperty("--w", fullW ? `${fullW}px` : "auto");
+        setTimeout(() => { if (b.isConnected) b.classList.remove("is-grow"); }, 650);
+      }, 900);
+    } else {
+      b.classList.add("is-grow");
+      b.dataset.s = "idle";
+      b.style.setProperty("--w", fullW ? `${fullW}px` : "auto");
+      setTimeout(() => { if (b.isConnected) b.classList.remove("is-grow"); }, 650);
+    }
+  });
+  return b;
 }
 
 let saveTimer = null;
@@ -385,6 +715,7 @@ function toggleRow(key, title, desc, opts = {}) {
   const sw = el("button", "sw" + (S[key] ? " on" : ""));
   sw.title = S[key] ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật";
   if (opts.disabled) sw.disabled = true;
+  attachSwitchPress(sw);
   sw.addEventListener("click", async () => {
     const v = !S[key];
     if (opts.before && (await opts.before(v)) === false) return;
@@ -404,6 +735,7 @@ function compactToggleChip(key, title, sub) {
   if (sub) info.appendChild(el("div", "mini-toggle-sub", sub));
   const sw = el("button", "sw" + (S[key] ? " on" : ""));
   sw.title = `${title}: ${S[key] ? "Đang bật" : "Đang tắt"}`;
+  attachSwitchPress(sw);
   sw.addEventListener("click", () => {
     const v = !S[key];
     set(key, v);
@@ -427,6 +759,7 @@ function segControl(key, options, full, onChange) {
     });
     seg.appendChild(b);
   });
+  attachSegThumb(seg);
   return seg;
 }
 
@@ -484,42 +817,42 @@ const PET_GALLERY = [
 ];
 
 const PET_GLOW_PRESETS = [
-  { id: "auto", label: "🔄 Theo loài", grad: "radial-gradient(ellipse at 50% 100%, #2d5bff 0%, #7b4bff 42%, transparent 88%)" },
-  { id: "island", label: "🌌 Xanh Tím", grad: "linear-gradient(90deg, #14b8ff 0%, #2563eb 50%, #6d28d9 100%)" },
-  { id: "cyber", label: "💎 Xanh Băng", grad: "linear-gradient(90deg, #00f5d4 0%, #0ea5e9 52%, #3b82f6 100%)" },
-  { id: "nebula", label: "🔮 Tím Neon", grad: "linear-gradient(90deg, #6366f1 0%, #9333ea 52%, #ec4899 100%)" },
-  { id: "emerald", label: "🌿 Ngọc", grad: "linear-gradient(90deg, #10b981 0%, #06b6d4 52%, #2563eb 100%)" },
-  { id: "sunset", label: "🌅 Cam", grad: "linear-gradient(90deg, #f59e0b 0%, #f97316 50%, #e11d48 100%)" },
-  { id: "rose", label: "🌸 Hồng", grad: "linear-gradient(90deg, #f472b6 0%, #ec4899 50%, #8b5cf6 100%)" },
-  { id: "off", label: "🖤 Tắt", grad: "transparent" }
+  { id: "auto", label: "Theo loài", grad: "radial-gradient(ellipse at 50% 100%, #2d5bff 0%, #7b4bff 42%, transparent 88%)" },
+  { id: "island", label: "Xanh Tím", grad: "linear-gradient(90deg, #14b8ff 0%, #2563eb 50%, #6d28d9 100%)" },
+  { id: "cyber", label: "Xanh Băng", grad: "linear-gradient(90deg, #00f5d4 0%, #0ea5e9 52%, #3b82f6 100%)" },
+  { id: "nebula", label: "Tím Neon", grad: "linear-gradient(90deg, #6366f1 0%, #9333ea 52%, #ec4899 100%)" },
+  { id: "emerald", label: "Ngọc", grad: "linear-gradient(90deg, #10b981 0%, #06b6d4 52%, #2563eb 100%)" },
+  { id: "sunset", label: "Cam", grad: "linear-gradient(90deg, #f59e0b 0%, #f97316 50%, #e11d48 100%)" },
+  { id: "rose", label: "Hồng", grad: "linear-gradient(90deg, #f472b6 0%, #ec4899 50%, #8b5cf6 100%)" },
+  { id: "off", label: "Tắt", grad: "transparent" }
 ];
 
 const PET_EYE_COLOR_PRESETS = [
-  { id: "auto", label: "✨ Theo loài", bg: "#ffffff", shadow: "0 0 7px 1px rgba(255,255,255,0.92), 0 0 15px 2px rgba(56,189,248,0.45)" },
-  { id: "white", label: "⚪ Trắng sáng", bg: "#ffffff", shadow: "0 0 7px 1px rgba(255,255,255,0.95), 0 0 15px 2px rgba(56,189,248,0.45)" },
-  { id: "cyan", label: "🩵 Xanh băng", bg: "linear-gradient(180deg, #e0f9ff, #38bdf8)", shadow: "0 0 8px 1px rgba(56,189,248,0.95)" },
-  { id: "violet", label: "💜 Tím Neon", bg: "linear-gradient(180deg, #f3e8ff, #a855f7)", shadow: "0 0 8px 1px rgba(192,132,252,0.95)" },
-  { id: "gold", label: "💛 Vàng kim", bg: "linear-gradient(180deg, #fef9c3, #f59e0b)", shadow: "0 0 8px 1px rgba(251,191,36,0.95)" },
-  { id: "pink", label: "🩷 Hồng phấn", bg: "linear-gradient(180deg, #fce7f3, #ec4899)", shadow: "0 0 8px 1px rgba(244,114,182,0.95)" },
-  { id: "emerald", label: "💚 Xanh ngọc", bg: "linear-gradient(180deg, #d1fae5, #10b981)", shadow: "0 0 8px 1px rgba(52,211,153,0.95)" }
+  { id: "auto", label: "Theo loài", bg: "#ffffff", shadow: "0 0 7px 1px rgba(255,255,255,0.92), 0 0 15px 2px rgba(56,189,248,0.45)" },
+  { id: "white", label: "Trắng sáng", bg: "#ffffff", shadow: "0 0 7px 1px rgba(255,255,255,0.95), 0 0 15px 2px rgba(56,189,248,0.45)" },
+  { id: "cyan", label: "Xanh băng", bg: "linear-gradient(180deg, #e0f9ff, #38bdf8)", shadow: "0 0 8px 1px rgba(56,189,248,0.95)" },
+  { id: "violet", label: "Tím Neon", bg: "linear-gradient(180deg, #f3e8ff, #a855f7)", shadow: "0 0 8px 1px rgba(192,132,252,0.95)" },
+  { id: "gold", label: "Vàng kim", bg: "linear-gradient(180deg, #fef9c3, #f59e0b)", shadow: "0 0 8px 1px rgba(251,191,36,0.95)" },
+  { id: "pink", label: "Hồng phấn", bg: "linear-gradient(180deg, #fce7f3, #ec4899)", shadow: "0 0 8px 1px rgba(244,114,182,0.95)" },
+  { id: "emerald", label: "Xanh ngọc", bg: "linear-gradient(180deg, #d1fae5, #10b981)", shadow: "0 0 8px 1px rgba(52,211,153,0.95)" }
 ];
 
 const ISLAND_THEME_PRESETS = [
-  ["auto", "🔄 Mặc định Island (Xanh Lam · Tím)"],
-  ["island", "🌌 Island Original (Xanh Lam · Tím Neon)"],
-  ["obsidian", "🖤 Obsidian Dark (Đen tuyền nguyên bản)"],
-  ["prism", "💎 Prism Glass (Kính Sáng Pha Lê)"],
-  ["neon", "⚡ Neon Pulse (Viền Sáng Cyber)"],
-  ["aurora", "✨ Aurora Teal (Cực quang Ngọc bích)"],
-  ["nebula", "🔮 Violet Nebula (Tinh vân Tím)"],
-  ["emerald", "🌿 Emerald Mint (Ngọc lục bảo)"],
-  ["rose", "🌸 Rose Sakura (Hồng anh đào)"],
-  ["ocean", "🌊 Ocean Horizon (Đại dương xanh)"],
-  ["sunset", "🌇 Sunset Amber (Hoàng hôn cam)"],
-  ["crimson", "🔥 Crimson Cyber (Đỏ Neon Cyber)"],
-  ["gold", "👑 Royal Gold (Vàng Hoàng gia)"],
-  ["stealth", "🕶️ Stealth Black (Đen Nhám Tối Giản)"],
-  ["pixel", "👾 Pixel Retro (Góc Vuông Monospace)"]
+  ["auto", "Mặc định Island (Xanh Lam · Tím)"],
+  ["island", "Island Original (Xanh Lam · Tím Neon)"],
+  ["obsidian", "Obsidian Dark (Đen tuyền nguyên bản)"],
+  ["prism", "Prism Glass (Kính Sáng Pha Lê)"],
+  ["neon", "Neon Pulse (Viền Sáng Cyber)"],
+  ["aurora", "Aurora Teal (Cực quang Ngọc bích)"],
+  ["nebula", "Violet Nebula (Tinh vân Tím)"],
+  ["emerald", "Emerald Mint (Ngọc lục bảo)"],
+  ["rose", "Rose Sakura (Hồng anh đào)"],
+  ["ocean", "Ocean Horizon (Đại dương xanh)"],
+  ["sunset", "Sunset Amber (Hoàng hôn cam)"],
+  ["crimson", "Crimson Cyber (Đỏ Neon Cyber)"],
+  ["gold", "Royal Gold (Vàng Hoàng gia)"],
+  ["stealth", "Stealth Black (Đen Nhám Tối Giản)"],
+  ["pixel", "Pixel Retro (Góc Vuông Monospace)"]
 ];
 
 const SHARED_THEME_MAX_BYTES = 16 * 1024;
@@ -658,48 +991,48 @@ function exportSharedThemeText(cur = S) {
 }
 
 const WEATHER_THEME_GALLERY = [
-  { id: "auto", ico: "🔄", name: "Tự động theo thời tiết thật", desc: "Đổi màu & hiệu ứng trang Thời tiết theo điều kiện ngoài trời", glow: "linear-gradient(90deg, #fbbf24 0%, #38bdf8 52%, #818cf8 100%)" },
-  { id: "sunny_gold", ico: "☀️", name: "Nắng Vàng Rực Rỡ", desc: "Quầng nắng ấm áp & biểu đồ nhiệt Cam - Vàng", glow: "linear-gradient(90deg, #fbbf24 0%, #f97316 55%, #38bdf8 100%)" },
-  { id: "rain_neon", ico: "🌧️", name: "Mưa Đêm Sài Gòn", desc: "Hạt mưa rơi chéo sống động trên nền xanh lam sâu", glow: "linear-gradient(90deg, #0ea5e9 0%, #2563eb 55%, #6366f1 100%)" },
-  { id: "thunder_storm", ico: "⛈️", name: "Giông Bão Sấm Sét", desc: "Mưa giông kèm tia chớp tím điện quang", glow: "linear-gradient(90deg, #c084fc 0%, #6366f1 55%, #0ea5e9 100%)" },
-  { id: "starry_night", ico: "🌌", name: "Đêm Sao Ngân Hà", desc: "Bầu trời đêm đầy sao & dải ngân hà Tím", glow: "linear-gradient(90deg, #6366f1 0%, #a855f7 55%, #ec4899 100%)" },
-  { id: "aurora_sky", ico: "✨", name: "Cực Quang Bắc Cực", desc: "Dải lụa cực quang Ngọc bích cùng bụi sao sáng", glow: "linear-gradient(90deg, #00f5d4 0%, #06b6d4 55%, #a855f7 100%)" },
-  { id: "sunset_beach", ico: "🌇", name: "Hoàng Hôn Biển Đảo", desc: "Ánh chiều tà Đỏ San Hô - Cam rực rỡ", glow: "linear-gradient(90deg, #f43f5e 0%, #fb923c 55%, #fbbf24 100%)" },
-  { id: "snow_winter", ico: "❄️", name: "Tuyết Trắng Mùa Đông", desc: "Bông tuyết rơi nhẹ trên nền Xanh Pha Lê", glow: "linear-gradient(90deg, #e0f2fe 0%, #38bdf8 55%, #818cf8 100%)" },
-  { id: "sakura_breeze", ico: "🌸", name: "Gió Xuân Anh Đào", desc: "Cánh hoa hồng phấn bay trong làn gió nhẹ", glow: "linear-gradient(90deg, #f9a8d4 0%, #ec4899 55%, #c084fc 100%)" },
-  { id: "cyber_weather", ico: "⚡", name: "Cyberpunk Neon", desc: "Đỏ Neon - Xanh Cyan độ tương phản cao", glow: "linear-gradient(90deg, #f43f5e 0%, #00f5d4 55%, #7c3aed 100%)" },
-  { id: "emerald_forest", ico: "🌿", name: "Rừng Nhiệt Đới", desc: "Đom đóm xanh ngọc giữa rừng cây tươi mát", glow: "linear-gradient(90deg, #34d399 0%, #10b981 55%, #0ea5e9 100%)" },
-  { id: "cloudy_mist", ico: "☁️", name: "Mây Mù Sương Khói", desc: "Sương mù xanh xám bạc dịu mắt", glow: "linear-gradient(90deg, #93c5fd 0%, #60a5fa 55%, #94a3b8 100%)" },
-  { id: "obsidian_minimal", ico: "🖤", name: "Đen Tuyền Tối Giản", desc: "Không hiệu ứng hạt, tập trung tối đa số liệu", glow: "linear-gradient(90deg, #18181b 0%, #27272a 55%, #3f3f46 100%)" }
+  { id: "auto", ico: "sync", name: "Tự động theo thời tiết thật", desc: "Đổi màu & hiệu ứng trang Thời tiết theo điều kiện ngoài trời", glow: "linear-gradient(90deg, #fbbf24 0%, #38bdf8 52%, #818cf8 100%)" },
+  { id: "sunny_gold", ico: "sun", name: "Nắng Vàng Rực Rỡ", desc: "Quầng nắng ấm áp & biểu đồ nhiệt Cam - Vàng", glow: "linear-gradient(90deg, #fbbf24 0%, #f97316 55%, #38bdf8 100%)" },
+  { id: "rain_neon", ico: "rain", name: "Mưa Đêm Sài Gòn", desc: "Hạt mưa rơi chéo sống động trên nền xanh lam sâu", glow: "linear-gradient(90deg, #0ea5e9 0%, #2563eb 55%, #6366f1 100%)" },
+  { id: "thunder_storm", ico: "storm", name: "Giông Bão Sấm Sét", desc: "Mưa giông kèm tia chớp tím điện quang", glow: "linear-gradient(90deg, #c084fc 0%, #6366f1 55%, #0ea5e9 100%)" },
+  { id: "starry_night", ico: "moon", name: "Đêm Sao Ngân Hà", desc: "Bầu trời đêm đầy sao & dải ngân hà Tím", glow: "linear-gradient(90deg, #6366f1 0%, #a855f7 55%, #ec4899 100%)" },
+  { id: "aurora_sky", ico: "spark", name: "Cực Quang Bắc Cực", desc: "Dải lụa cực quang Ngọc bích cùng bụi sao sáng", glow: "linear-gradient(90deg, #00f5d4 0%, #06b6d4 55%, #a855f7 100%)" },
+  { id: "sunset_beach", ico: "sun", name: "Hoàng Hôn Biển Đảo", desc: "Ánh chiều tà Đỏ San Hô - Cam rực rỡ", glow: "linear-gradient(90deg, #f43f5e 0%, #fb923c 55%, #fbbf24 100%)" },
+  { id: "snow_winter", ico: "snow", name: "Tuyết Trắng Mùa Đông", desc: "Bông tuyết rơi nhẹ trên nền Xanh Pha Lê", glow: "linear-gradient(90deg, #e0f2fe 0%, #38bdf8 55%, #818cf8 100%)" },
+  { id: "sakura_breeze", ico: "spark", name: "Gió Xuân Anh Đào", desc: "Cánh hoa hồng phấn bay trong làn gió nhẹ", glow: "linear-gradient(90deg, #f9a8d4 0%, #ec4899 55%, #c084fc 100%)" },
+  { id: "cyber_weather", ico: "bolt", name: "Cyberpunk Neon", desc: "Đỏ Neon - Xanh Cyan độ tương phản cao", glow: "linear-gradient(90deg, #f43f5e 0%, #00f5d4 55%, #7c3aed 100%)" },
+  { id: "emerald_forest", ico: "leaf", name: "Rừng Nhiệt Đới", desc: "Đom đóm xanh ngọc giữa rừng cây tươi mát", glow: "linear-gradient(90deg, #34d399 0%, #10b981 55%, #0ea5e9 100%)" },
+  { id: "cloudy_mist", ico: "cloudSun", name: "Mây Mù Sương Khói", desc: "Sương mù xanh xám bạc dịu mắt", glow: "linear-gradient(90deg, #93c5fd 0%, #60a5fa 55%, #94a3b8 100%)" },
+  { id: "obsidian_minimal", ico: "moon", name: "Đen Tuyền Tối Giản", desc: "Không hiệu ứng hạt, tập trung tối đa số liệu", glow: "linear-gradient(90deg, #18181b 0%, #27272a 55%, #3f3f46 100%)" }
 ];
 
 const AI_MODELS = [
-  { id: "ag/gemini-3.8-flash", name: "⚡ Gemini 3.8 Flash", tag: "Đa năng · Ảnh", desc: "Phản hồi siêu nhanh, hỗ trợ phân tích ảnh/tệp & chọn đủ 4 mức tư duy" },
-  { id: "ag/claude-sonnet-4-6", name: "🧠 Claude Sonnet 4.6", tag: "Viết & Code", desc: "Diễn đạt tiếng Việt mượt mà, lập trình chuẩn xác & đọc tài liệu" },
-  { id: "ag/claude-opus-4-6-thinking", name: "👑 Claude Opus 4.6", tag: "Tư duy đỉnh", desc: "Chuyên xử lý bài toán khó, kiến trúc hệ thống & lập luận chuyên sâu" },
-  { id: "ds/deepseek-v4-pro", name: "🚀 DeepSeek V4 Pro", tag: "Suy luận mạnh", desc: "Tối ưu cho toán học, logic phức tạp & hỗ trợ mức tư duy thấp/vừa/sâu" },
-  { id: "ds/deepseek-v4.1-flash", name: "👁️ DeepSeek V4.1 Flash", tag: "Nhanh · Vision", desc: "Tốc độ cao, đọc ảnh tốt, phản hồi súc tích cho tác vụ hằng ngày" },
-  { id: "ag/gpt-oss-120b-medium", name: "🤖 GPT-OSS 120B", tag: "Cân bằng", desc: "Mô hình mở 120B lý luận vững vàng cho hỏi đáp kiến thức tổng hợp" },
-  { id: "oc/muse-spark-1.3-contributor-free", name: "✨ Muse Spark 1.3", tag: "Đa phương thức", desc: "Hỗ trợ đa phương thức sáng tạo, gợi ý ý tưởng và tóm tắt nhanh" }
+  { id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash", tag: "Đa năng · Ảnh", desc: "Phản hồi siêu nhanh, hỗ trợ phân tích ảnh/tệp & chọn đủ 4 mức tư duy" },
+  { id: "ag/claude-sonnet-4-6", name: "Claude Sonnet 4.6", tag: "Viết & Code", desc: "Diễn đạt tiếng Việt mượt mà, lập trình chuẩn xác & đọc tài liệu" },
+  { id: "ag/claude-opus-4-6-thinking", name: "Claude Opus 4.6", tag: "Tư duy đỉnh", desc: "Chuyên xử lý bài toán khó, kiến trúc hệ thống & lập luận chuyên sâu" },
+  { id: "ds/deepseek-v4-pro", name: "DeepSeek V4 Pro", tag: "Suy luận mạnh", desc: "Tối ưu cho toán học, logic phức tạp & hỗ trợ mức tư duy thấp/vừa/sâu" },
+  { id: "ds/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", tag: "Nhanh · Vision", desc: "Tốc độ cao, đọc ảnh tốt, phản hồi súc tích cho tác vụ hằng ngày" },
+  { id: "ag/gpt-oss-120b-medium", name: "GPT-OSS 120B", tag: "Cân bằng", desc: "Mô hình mở 120B lý luận vững vàng cho hỏi đáp kiến thức tổng hợp" },
+  { id: "oc/muse-spark-1.3-contributor-free", name: "Muse Spark 1.3", tag: "Đa phương thức", desc: "Hỗ trợ đa phương thức sáng tạo, gợi ý ý tưởng và tóm tắt nhanh" }
 ];
 
 const MOOD_PREVIEWS = [
-  { mood: "happy", emote: "✨", label: "😊 Vui vẻ", text: "Vui quá đi thôi! ✨" },
-  { mood: "wink", emote: "😉", label: "😉 Nháy mắt", text: "Chúc một ngày tốt lành 😉" },
-  { mood: "love", emote: "💖", label: "💖 Siêu yêu", text: "Yêu bạn nhất luôn!! 💖" },
-  { mood: "starry", emote: "✦", label: "✦ Lấp lánh", text: "Tuyệt vời xuất sắc! ✦" },
-  { mood: "dancing", emote: "🎵", label: "🎵 Quẩy nhạc", text: "Nhạc hay quá đi 🎵" },
-  { mood: "focused", emote: "🔥", label: "🔥 Quyết tâm", text: "Tập trung cao độ! 🔥" },
-  { mood: "relaxed", emote: "☕", label: "☕ Thư giãn", text: "Nghỉ ngơi chút nhé ☕" },
-  { mood: "thirsty", emote: "💧", label: "💧 Khát nước", text: "Đến giờ uống nước rồi! 💧" },
-  { mood: "surprised", emote: "!", label: "😲 Ngạc nhiên", text: "Ồ có gì đó mới kìa! 😲" },
-  { mood: "dizzy", emote: "💫", label: "💫 Chóng mặt", text: "Á chóng mặt quá @_@" },
-  { mood: "charging", emote: "⚡", label: "⚡ Nạp điện", text: "Đang nạp năng lượng ⚡" },
-  { mood: "sleepy", emote: "💤", label: "😴 Ngáp ngủ", text: "Khuya rồi, buồn ngủ quá..." },
-  { mood: "pat", emote: "💕", label: "😌 Xoa đầu", text: "Ưm~ xoa đầu thích quá 😌" },
-  { mood: "angry", emote: "💢", label: "😤 Giận dỗi", text: "Đừng chọc nữa mà!! 💢" },
-  { mood: "cry", emote: "😭", label: "😭 Khóc nhè", text: "Hức... pin yếu rồi 😭" },
-  { mood: "eating", emote: "🍪", label: "🍪 Nhóp nhép", text: "Ngon quá đi mất! 🍪" }
+  { mood: "happy", emote: "spark", label: "Vui vẻ", text: "Vui quá đi thôi!" },
+  { mood: "wink", emote: "spark", label: "Nháy mắt", text: "Chúc một ngày tốt lành!" },
+  { mood: "love", emote: "spark", label: "Siêu yêu", text: "Rất thích bạn luôn!" },
+  { mood: "starry", emote: "spark", label: "Lấp lánh", text: "Tuyệt vời xuất sắc!" },
+  { mood: "dancing", emote: "play", label: "Nghe nhạc", text: "Âm thanh thật cuốn!" },
+  { mood: "focused", emote: "bolt", label: "Quyết tâm", text: "Tập trung cao độ!" },
+  { mood: "relaxed", emote: "clock", label: "Thư giãn", text: "Nghỉ ngơi chút nhé" },
+  { mood: "thirsty", emote: "water", label: "Khát nước", text: "Đến giờ uống nước rồi!" },
+  { mood: "surprised", emote: "alert", label: "Ngạc nhiên", text: "Ồ có gì đó mới kìa!" },
+  { mood: "dizzy", emote: "sync", label: "Chóng mặt", text: "Á chóng mặt quá @_@" },
+  { mood: "charging", emote: "bolt", label: "Nạp điện", text: "Đang nạp năng lượng" },
+  { mood: "sleepy", emote: "moon", label: "Ngáp ngủ", text: "Khuya rồi, buồn ngủ quá..." },
+  { mood: "pat", emote: "spark", label: "Xoa đầu", text: "Xoa đầu thích quá!" },
+  { mood: "angry", emote: "alert", label: "Giận dỗi", text: "Đừng chọc nữa mà!" },
+  { mood: "cry", emote: "water", label: "Pin yếu", text: "Pin sắp hết rồi..." },
+  { mood: "eating", emote: "dot", label: "Nhóp nhép", text: "Ngon quá đi mất!" }
 ];
 
 // ------------------------------------------------------------
@@ -729,8 +1062,8 @@ function buildNotchStyleCardsRow() {
   ));
   const grid = el("div", "notch-style-cards-grid");
   [
-    { id: "classic", cls: "classic", title: "📌 Dạng cũ (Dính mép trên)", desc: "Liền mạch với cạnh trên màn hình" },
-    { id: "floating", cls: "floating", title: "💊 Dạng mới (Viên thuốc nổi)", desc: "Bo tròn 4 góc tách khỏi mép trên" }
+    { id: "classic", cls: "classic", title: "Dạng cũ (Dính mép trên)", desc: "Liền mạch với cạnh trên màn hình" },
+    { id: "floating", cls: "floating", title: "Dạng mới (Viên thuốc nổi)", desc: "Bo tròn 4 góc tách khỏi mép trên" }
   ].forEach((st) => {
     const isAct = (S.notchStyle || "classic") === st.id;
     const item = el("button", "notch-style-card" + (isAct ? " active" : ""));
@@ -741,7 +1074,7 @@ function buildNotchStyleCardsRow() {
           <span class="ns-eye"></span>
         </div>
       </div>
-      <div class="ns-title">${st.title} ${isAct ? "✔" : ""}</div>
+      <div class="ns-title">${st.title} ${isAct ? uxSvg("check", 13) : ""}</div>
       <div class="ns-desc">${st.desc}</div>
     `;
     item.addEventListener("click", () => {
@@ -775,9 +1108,9 @@ function buildPetLivePreviewRow() {
   if (S.restStyle === "capsule") {
     innerNotchHtml = `
       <div class="pet-live-both-layout" id="petLiveEyesBox" style="gap:10px;font-size:11px;font-weight:700">
-        <span>🕒 19:45</span>
+        <span>${uxSvg("clock", 12)} 19:45</span>
         <span style="opacity:.25">|</span>
-        <span>⛅ 28°C</span>
+        <span>${uxSvg("cloudSun", 12)} 28°C</span>
       </div>
     `;
   } else if (S.restStyle === "idle") {
@@ -836,10 +1169,10 @@ function buildPetLivePreviewRow() {
         Loài: <b>${(PET_GALLERY.find((p) => p.id === (S.petType || "aura")) || PET_GALLERY[0]).name}</b>
       </div>
       <div class="pet-live-btn-group">
-        <button class="pet-preset-classic-btn ${S.restStyle === "both" ? "active-mode" : ""}" id="btnRestBoth">🕒 Đồng hồ + Pet</button>
-        <button class="pet-preset-apply-btn ${S.restStyle === "pet" ? "active-mode" : ""}" id="btnRestPet">✨ Chỉ Pet</button>
-        <button class="pet-preset-classic-btn ${S.restStyle === "idle" ? "active-mode" : ""}" id="btnRestIdle">⏱️ Chỉ Đồng hồ</button>
-        <button class="pet-preset-classic-btn ${S.restStyle === "capsule" ? "active-mode" : ""}" id="btnRestCapsule">💊 Viên thuốc</button>
+        <button class="pet-preset-classic-btn ${S.restStyle === "both" ? "active-mode" : ""}" id="btnRestBoth">${uxSvg("clock", 13)} Đồng hồ + Pet</button>
+        <button class="pet-preset-apply-btn ${S.restStyle === "pet" ? "active-mode" : ""}" id="btnRestPet">${uxSvg("pet", 13)} Chỉ Pet</button>
+        <button class="pet-preset-classic-btn ${S.restStyle === "idle" ? "active-mode" : ""}" id="btnRestIdle">${uxSvg("clock", 13)} Chỉ Đồng hồ</button>
+        <button class="pet-preset-classic-btn ${S.restStyle === "capsule" ? "active-mode" : ""}" id="btnRestCapsule">${uxSvg("capsule", 13)} Viên thuốc</button>
       </div>
     </div>
   `;
@@ -1002,7 +1335,7 @@ function buildThemeGalleryRow() {
     item.innerHTML = `
       <div class="theme-swatch-preview" style="--sw-glow:${th.glow}">
         <div class="theme-swatch-glow"></div>
-        <span style="position:relative;z-index:2;font-size:16px">${th.ico}</span>
+        <span style="position:relative;z-index:2">${uxSvg(th.ico, 18)}</span>
         ${isAct ? '<span class="pet-card-badge">Đang chọn</span>' : ""}
       </div>
       <div class="pet-card-info">
@@ -1030,8 +1363,8 @@ function buildGpsStatusBox() {
     : "";
 
   const addrLabel = isAuto
-    ? (hasLoc ? `📍 ${weatherInfo.fullAddress || weatherInfo.city}` : "📍 Đang bật Tự động lấy địa chỉ GPS của máy")
-    : `📌 Khu vực cố định: ${S.weatherCity}`;
+    ? (hasLoc ? `${uxSvg("pin", 13)} ${weatherInfo.fullAddress || weatherInfo.city}` : `${uxSvg("pin", 13)} Đang bật Tự động lấy địa chỉ GPS của máy`)
+    : `${uxSvg("pin", 13)} Khu vực cố định: ${S.weatherCity}`;
   const metaParts = [];
   if (isAuto && weatherInfo.locSource) metaParts.push(weatherInfo.locSource);
   if (coordTxt) metaParts.push(`Tọa độ ${coordTxt}`);
@@ -1047,10 +1380,10 @@ function buildGpsStatusBox() {
   top.appendChild(textCol);
 
   const actRow = el("div", "gps-actions-row");
-  const btnGps = el("button", "btn primary", "📍 Lấy vị trí GPS ngay");
+  const btnGps = el("button", "btn primary", `${uxSvg("pin", 13)}<span>Lấy vị trí GPS ngay</span>`);
   btnGps.addEventListener("click", async () => {
     btnGps.disabled = true;
-    btnGps.textContent = "⏳ Đang định vị GPS...";
+    btnGps.textContent = "Đang định vị GPS...";
     S.weatherCity = "Auto";
     commit("weatherCity");
 
@@ -1093,7 +1426,7 @@ function buildGpsStatusBox() {
     }
   });
 
-  const btnRefresh = el("button", "btn", "🔄 Cập nhật thời tiết");
+  const btnRefresh = el("button", "btn", `${uxSvg("sync", 13)}<span>Cập nhật thời tiết</span>`);
   btnRefresh.addEventListener("click", () => {
     emit("island-action", { type: "weather_refresh" }).catch(() => {});
     toast("Đang làm mới dữ liệu thời tiết...");
@@ -1137,7 +1470,7 @@ const RENDER = {
     const ramRow = el("div", "row");
     ramRow.appendChild(rowText("Bảo trì Bộ nhớ & Khôi phục", "Giải phóng RAM WebView2 ngay hoặc đưa cấu hình về mặc định tối ưu"));
     const memBtns = el("div", "seg");
-    const btnTrim = el("button", "on", "🧹 Dọn RAM");
+    const btnTrim = el("button", "on", "Dọn RAM");
     btnTrim.addEventListener("click", async () => {
       await invoke("trim_system_memory").catch(() => {});
       toast("Đã giải phóng bộ nhớ RAM dư thừa!");
@@ -1149,24 +1482,24 @@ const RENDER = {
     const pagesCard = el("div", "card");
     const pagesGrid = el("div", "pages-toggle-grid");
     [
-      ["musicPage", "🎵 Âm nhạc & Lời", "Trình phát & Karaoke"],
-      ["todayPage", "📅 Hôm nay", "Lịch tuần & Thông báo"],
-      ["weatherPage", "⛅ Thời tiết", "Dự báo & Định vị GPS"],
-      ["widgetsPage", "🧩 Tiện ích Đôi", "10 loại Widget song song"],
-      ["pomoPage", "🍅 Pomodoro", "Tập trung sâu 4 phiên"],
-      ["waterPage", "💧 Uống nước", "Mục tiêu & Nhắc định kỳ"],
-      ["shelfPage", "📁 Khay & Clipboard", "Kéo thả tệp & Sao chép"],
-      ["todoPage", "✅ Việc cần làm", "Danh sách & Hẹn giờ"],
-      ["prayerPage", "🕌 Giờ cầu nguyện", "5 mốc giờ trong ngày"],
-      ["aiPage", "✨ Trợ lý AI", "Hỏi đáp & Phân tích tệp"]
+      ["musicPage", "Âm nhạc & Lời", "Trình phát & Karaoke"],
+      ["todayPage", "Hôm nay", "Lịch tuần & Thông báo"],
+      ["weatherPage", "Thời tiết", "Dự báo & Định vị GPS"],
+      ["widgetsPage", "Tiện ích Đôi", "10 loại Widget song song"],
+      ["pomoPage", "Pomodoro", "Tập trung sâu 4 phiên"],
+      ["waterPage", "Uống nước", "Mục tiêu & Nhắc định kỳ"],
+      ["shelfPage", "Khay & Clipboard", "Kéo thả tệp & Sao chép"],
+      ["todoPage", "Việc cần làm", "Danh sách & Hẹn giờ"],
+      ["prayerPage", "Giờ cầu nguyện", "5 mốc giờ trong ngày"],
+      ["aiPage", "Trợ lý AI", "Hỏi đáp & Phân tích tệp"]
     ].forEach(([k, name, sub]) => pagesGrid.appendChild(compactToggleChip(k, name, sub)));
     pagesCard.appendChild(pagesGrid);
 
     const testRow = el("div", "row");
     testRow.appendChild(rowText("Kiểm tra chuông báo thức", "Nghe thử âm báo hiện tại hoặc dừng phát ngay"));
     const actWrap = el("div", "seg");
-    const btnPlay = el("button", "on", "🔔 Nghe thử");
-    const btnStop = el("button", "", "⏹ Dừng");
+    const btnPlay = el("button", "on", `${uxSvg("play", 12)}<span>Nghe thử</span>`);
+    const btnStop = el("button", "", `${uxSvg("stop", 12)}<span>Dừng</span>`);
     btnPlay.addEventListener("click", () => {
       const dur = Number(S.alarmDuration) || 10;
       const style = S.alarmStyle || "alarm";
@@ -1206,9 +1539,9 @@ const RENDER = {
         }),
         toggleRow("liveActivity", "Live Activity khi thu gọn", "Tự mở rộng nhẹ cạnh Pet để hiện đếm ngược Pomodoro hoặc việc sắp tới (≤10 phút)"),
         segBlockRow("perfMode", "Chế độ vận hành hệ thống", "Điều chỉnh tần suất đồng bộ trình phát nhạc & phản hồi giao diện", [
-          ["ultra", "⚡ Siêu mượt (120Hz)"],
-          ["balanced", "⚖️ Cân bằng"],
-          ["eco", "🔋 Tiết kiệm pin"]
+          ["ultra", "Siêu mượt (120Hz)"],
+          ["balanced", "Cân bằng"],
+          ["eco", "Tiết kiệm pin"]
         ]),
         toggleRow("reduceEffects", "Giảm hiệu ứng hạt & mờ nền", "Tắt hạt bay và làm mờ GPU để tiết kiệm tài nguyên tối đa"),
         toggleRow("autoTrimMemory", "Tự động dọn RAM khi rảnh", "Thu hồi bộ nhớ WebView2 khi tai thỏ thu gọn", {
@@ -1238,8 +1571,8 @@ const RENDER = {
     const themeIoRow = el("div", "row");
     themeIoRow.appendChild(rowText("Chia sẻ & Nhập chủ đề", "Xuất giao diện hiện tại thành .islandtheme hoặc nhập tệp .islandtheme (đã kiểm duyệt an toàn)"));
     const themeIoBtns = el("div", "seg");
-    const btnExportTheme = el("button", "", "📤 Xuất Theme");
-    const btnImportTheme = el("button", "on", "📥 Nhập Theme");
+    const btnExportTheme = el("button", "", `${uxSvg("upload", 12)}<span>Xuất Theme</span>`);
+    const btnImportTheme = el("button", "on", `${uxSvg("download", 12)}<span>Nhập Theme</span>`);
     btnExportTheme.addEventListener("click", () => {
       const txt = exportSharedThemeText(S);
       const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
@@ -1264,14 +1597,14 @@ const RENDER = {
         const raw = await f.text();
         const res = parseSharedThemeText(raw);
         if (!res.ok) {
-          toast(`❌ ${res.reason}`);
+          toast(`Lỗi: ${res.reason}`);
           return;
         }
         Object.assign(S, res.patch);
         commit("themePreset");
         renderPage();
         const ign = res.ignored.length ? ` (bỏ qua khóa lạ: ${res.ignored.slice(0, 4).join(", ")})` : "";
-        toast(`✅ Đã áp dụng ${res.fields} tùy chọn giao diện${ign}`);
+        toast(`Đã áp dụng ${res.fields} tùy chọn giao diện${ign}`);
       };
       inp.click();
     });
@@ -1282,7 +1615,7 @@ const RENDER = {
       sectionLabel("Giao diện Tổng thể & Điểm nhấn"),
       card(
         segBlockRow("colorMode", "Chế độ màu toàn ứng dụng", "Tự động theo Windows hoặc ép giao diện Sáng / Tối", [
-          ["dark", "🌙 Tối"], ["light", "☀️ Sáng"], ["auto", "🌓 Hệ thống"]
+          ["dark", `${uxSvg("moon", 12)}<span>Tối</span>`], ["light", `${uxSvg("sun", 12)}<span>Sáng</span>`], ["auto", "Hệ thống"]
         ]),
         accentSwatchesRow()
       ),
@@ -1301,21 +1634,73 @@ const RENDER = {
       sectionLabel("Viên thuốc Mô-đun (Capsule Idle)"),
       card(
         segBlockRow("restStyle", "Chế độ hiển thị khi thu gọn", "Chọn kiểu hiển thị mặc định khi Dynamic Island đang thu nhỏ", [
-          ["pet", "✨ Chỉ Pet"], ["both", "🕒 Đồng hồ + Pet"], ["idle", "⏱️ Chỉ Đồng hồ"], ["capsule", "💊 Viên thuốc"]
+          ["pet", "Chỉ Pet"], ["both", "Đồng hồ + Pet"], ["idle", "Chỉ Đồng hồ"], ["capsule", "Viên thuốc"]
         ]),
         selectRow("capsuleLeft", "Mô-đun bên trái Viên thuốc", "Thông tin hiển thị bên trái khi dùng Capsule Idle", [
-          ["clock", "🕒 Đồng hồ"], ["date", "📅 Ngày tháng"], ["media", "🎵 Nhạc đang phát"], ["sys", "⚡ CPU %"], ["off", "🚫 Ẩn"]
+          ["clock", "Đồng hồ"], ["date", "Ngày tháng"], ["media", "Nhạc đang phát"], ["sys", "CPU %"], ["off", "Ẩn"]
         ]),
         selectRow("capsuleRight", "Mô-đun bên phải Viên thuốc", "Thông tin hiển thị bên phải (tự ưu tiên Lịch họp khi sắp tới giờ)", [
-          ["weather", "⛅ Thời tiết"], ["battery", "🔋 Pin"], ["meeting", "📅 Lịch họp sắp tới"], ["pomo", "🍅 Pomodoro"], ["sys", "⚡ CPU %"], ["off", "🚫 Ẩn"]
+          ["weather", "Thời tiết"], ["battery", "Pin"], ["meeting", "Lịch họp sắp tới"], ["pomo", "Pomodoro"], ["sys", "CPU %"], ["off", "Ẩn"]
         ]),
         toggleRow("capsuleEdgeGlow", "Viền phát sáng theo màu nhấn (Edge Glow)", "Tỏa hào quang nhẹ quanh Viên thuốc khi thu gọn")
       ),
       sectionLabel("Kích thước & Thao tác"),
       card(
-        segBlockRow("scale", "Tỷ lệ kích thước tai thỏ", "Áp dụng ngay theo độ phân giải màn hình", [
-          ["auto", "Tự động"], [1, "100%"], [1.15, "115%"], [1.3, "130%"], [1.5, "150%"]
-        ]),
+        (() => {
+          const scalePresets = [
+            ["auto", "Tự động"], [0.65, "65%"], [0.75, "75%"], [0.85, "85%"],
+            [1, "100%"], [1.15, "115%"], [1.3, "130%"], [1.5, "150%"]
+          ];
+          const row = el("div", "row col");
+          row.appendChild(rowText("Tỷ lệ kích thước tai thỏ", "Chọn nhanh mức thu nhỏ / phóng to hoặc kéo thanh trượt từ 55% đến 150%"));
+
+          const seg = el("div", "seg full");
+          const wrap = el("div", "slider-ctrl");
+          wrap.style.width = "100%";
+          wrap.style.marginTop = "2px";
+          const inp = el("input", "glass-slider");
+          inp.type = "range";
+          inp.min = "55";
+          inp.max = "150";
+          inp.step = "5";
+          const valEl = el("span", "slider-val");
+          valEl.style.minWidth = "86px";
+
+          const syncScaleControls = () => {
+            const isAuto = S.scale === "auto" || S.scale == null;
+            const numPct = isAuto ? 115 : Math.max(55, Math.min(150, Math.round((parseFloat(S.scale) || 1.15) * 100)));
+            inp.value = String(numPct);
+            inp.style.setProperty("--val", `${(((numPct - 55) / 95) * 100).toFixed(1)}%`);
+            valEl.textContent = isAuto ? "Tự động (115%)" : `${numPct}%`;
+            seg.querySelectorAll("button").forEach((b) => {
+              const bVal = b.dataset.scaleVal;
+              const match = isAuto ? bVal === "auto" : (bVal !== "auto" && Math.round(parseFloat(bVal) * 100) === numPct);
+              b.classList.toggle("on", match);
+            });
+          };
+
+          scalePresets.forEach(([val, label]) => {
+            const b = el("button", "", label);
+            b.type = "button";
+            b.dataset.scaleVal = String(val);
+            b.addEventListener("click", () => {
+              set("scale", val);
+              syncScaleControls();
+            });
+            seg.appendChild(b);
+          });
+
+          inp.addEventListener("input", () => {
+            const pct = Number(inp.value) || 100;
+            set("scale", Number((pct / 100).toFixed(2)));
+            syncScaleControls();
+          });
+
+          syncScaleControls();
+          wrap.append(inp, valEl);
+          row.append(seg, wrap);
+          return row;
+        })(),
         segRow("openMode", "Cách mở tai thỏ", "Rê chuột qua để mở nhanh hoặc bấm chuột tránh chạm nhầm", [
           ["hover", "Rê chuột"],
           ["click", "Bấm chuột"]
@@ -1327,7 +1712,7 @@ const RENDER = {
           [150, "150ms"], [240, "240ms"], [400, "400ms"], [600, "600ms"]
         ]),
         segBlockRow("statusRing", "Vòng tròn trạng thái", "Hiển thị bên trái đồng hồ khi thu gọn", [
-          ["auto", "🔋 Pin"], ["cpu", "⚡ CPU"], ["ram", "🧠 RAM"], ["water", "💧 Nước"], ["todo", "✅ Việc"], ["off", "🚫 Ẩn"]
+          ["auto", "Pin"], ["cpu", "CPU"], ["ram", "RAM"], ["water", "Nước"], ["todo", "Việc"], ["off", "Ẩn"]
         ]),
         segRow("fastAnim", "Tốc độ chuyển cảnh", "Độ nhanh hiệu ứng co giãn và chuyển trang", [
           [false, "Chuẩn mượt"],
@@ -1421,7 +1806,7 @@ const RENDER = {
       d.style.top = offY + (m.y - minY) * k + 3 + "px";
       d.style.width = m.width * k - 6 + "px";
       d.style.height = m.height * k - 6 + "px";
-      d.innerHTML = `<b>${i + 1}</b><span>${m.width}×${m.height}${m.primary ? " · Chính" : ""}</span><span class="mon-status">${isCur ? (isAll ? "✔ Đồng thời" : "✔ Đang hiện") : "Bấm chọn"}</span>`;
+      d.innerHTML = `<b>${i + 1}</b><span>${m.width}×${m.height}${m.primary ? " · Chính" : ""}</span><span class="mon-status">${isCur ? (isAll ? "Đồng thời" : "Đang hiện") : "Bấm chọn"}</span>`;
       d.addEventListener("click", async () => {
         if (await applyMonitorChange(false, m)) {
           toast(`Đã chuyển sang Màn hình ${i + 1}`);
@@ -1433,10 +1818,10 @@ const RENDER = {
   },
 
   deck(p) {
-    const note = el("div", "caution-note", "⚠️ Khi bật <b>Ẩn Taskbar Windows</b>, thanh Taskbar sẽ được khôi phục tự động nếu bạn tắt tùy chọn này, bấm Khôi phục bên dưới hoặc thoát ứng dụng.");
+    const note = el("div", "caution-note", `${uxSvg("alert", 14)} <span>Khi bật <b>Ẩn Taskbar Windows</b>, thanh Taskbar sẽ được khôi phục tự động nếu bạn tắt tùy chọn này, bấm Khôi phục bên dưới hoặc thoát ứng dụng.</span>`);
     const recRow = el("div", "row");
     recRow.appendChild(rowText("Khôi phục Taskbar khẩn cấp", "Hiển thị lại thanh Taskbar Windows ngay lập tức nếu đang bị ẩn"));
-    const btnRec = el("button", "btn", "🛟 Khôi phục Taskbar ngay");
+    const btnRec = el("button", "btn", `${uxSvg("shield", 13)}<span>Khôi phục Taskbar ngay</span>`);
     btnRec.addEventListener("click", async () => {
       set("hideTaskbar", false);
       await invoke("set_taskbar_hidden", { hidden: false }).catch(() => {});
@@ -1486,7 +1871,7 @@ const RENDER = {
   desktop(p) {
     const galRow = el("div", "row");
     galRow.appendChild(rowText("Thư viện Desktop Widgets (7 loại)", "Gồm Đồng hồ kim, Đồng hồ số, Giờ thế giới, Lịch họp, Lịch tháng, Pin & Hệ thống"));
-    const btnGal = el("button", "btn primary", "🧱 Mở Thư viện Widgets");
+    const btnGal = el("button", "btn primary", '<svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Mở Thư viện Widgets</span>');
     btnGal.addEventListener("click", async () => {
       if (!S.enableWidgets) {
         set("enableWidgets", true);
@@ -1500,7 +1885,7 @@ const RENDER = {
 
     const scRow = el("div", "row");
     scRow.appendChild(rowText("Khôi phục các cửa sổ đang cất", "Đưa toàn bộ cửa sổ thu gọn ở cạnh trái trở lại vị trí ban đầu"));
-    const btnUnpark = el("button", "btn", "↺ Khôi phục mọi cửa sổ");
+    const btnUnpark = el("button", "btn", '<svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Khôi phục mọi cửa sổ</span>');
     btnUnpark.addEventListener("click", async () => {
       await invoke("scene_unpark_all").catch(() => {});
       toast("Đã khôi phục toàn bộ cửa sổ!");
@@ -1511,8 +1896,8 @@ const RENDER = {
       sectionLabel("Tiện ích trên Màn hình nền (Desktop Widgets)"),
       card(
         toggleRow("enableWidgets", "Bật lớp Desktop Widgets trong suốt", "Vùng trống tự động xuyên chuột hoàn toàn, kéo thẻ bám lưới 16px"),
-        segRow("widgetsStyle", "Phong cách thẻ Widget", "Original thanh lịch hoặc Crystal kính pha lê nổi bật", [
-          ["original", "Original"], ["crystal", "Crystal"]
+        segRow("widgetsStyle", "Phong cách thẻ Widget", "Original thanh lịch, Crystal kính pha lê hoặc Obsidian tối sâu", [
+          ["original", "Original"], ["crystal", "Crystal"], ["obsidian", "Obsidian"]
         ]),
         toggleRow("widgetsTopmost", "Giữ Widgets luôn nổi trên cửa sổ khác", "Bật để ghim Widget nổi lên trên; tắt để nằm nền Desktop"),
         galRow
@@ -1529,12 +1914,12 @@ const RENDER = {
     const hotCard = el("div", "card");
     const hkGrid = el("div", "hotkey-grid");
     [
-      ["🔍 Quick Search", "Ctrl + Space"],
-      ["🎚️ Quick Panel", "Ctrl + Alt + C"],
-      ["✨ Trợ lý AI", "Alt + Space"],
-      ["📸 Chụp gửi AI", "Alt + S"],
-      ["✅ Thêm nhanh Việc", "Ctrl + Alt + N"],
-      ["🎨 Hút màu màn hình", "Alt + C"]
+      ["Quick Search", "Ctrl + Space"],
+      ["Quick Panel", "Ctrl + Alt + C"],
+      ["Trợ lý AI", "Alt + Space"],
+      ["Chụp gửi AI", "Alt + S"],
+      ["Thêm nhanh Việc", "Ctrl + Alt + N"],
+      ["Hút màu màn hình", "Alt + C"]
     ].forEach(([lbl, keys]) => {
       const it = el("div", "hotkey-item");
       it.innerHTML = `<span>${lbl}</span><kbd>${keys}</kbd>`;
@@ -1544,23 +1929,23 @@ const RENDER = {
 
     const cornerOpts = [
       ["none", "— Không làm gì —"],
-      ["quick_search", "🔍 Tìm kiếm nhanh (Quick Search)"],
-      ["quick_panel", "🎚️ Bảng điều khiển (Quick Panel)"],
-      ["app_grid", "📱 Lưới ứng dụng (App Grid)"],
-      ["overview", "🪟 Tổng quan cửa sổ (Overview)"],
-      ["desktop", "🗔 Hiện màn hình nền (Desktop)"],
-      ["notifications", "🔔 Trung tâm Thông báo Windows"],
-      ["screenshot", "✂️ Chụp ảnh màn hình"],
-      ["lock", "🔒 Khóa màn hình"],
-      ["toggle_island", "👁️ Ẩn / Hiện Dynamic Island"]
+      ["quick_search", "Tìm kiếm nhanh (Quick Search)"],
+      ["quick_panel", "Bảng điều khiển (Quick Panel)"],
+      ["app_grid", "Lưới ứng dụng (App Grid)"],
+      ["overview", "Tổng quan cửa sổ (Overview)"],
+      ["desktop", "Hiện màn hình nền (Desktop)"],
+      ["notifications", "Trung tâm Thông báo Windows"],
+      ["screenshot", "Chụp ảnh màn hình"],
+      ["lock", "Khóa màn hình"],
+      ["toggle_island", "Ẩn / Hiện Dynamic Island"]
     ];
     const cornerCard = el("div", "card");
     const cGrid = el("div", "corner-grid");
     [
-      ["hotCornerTL", "↖️ Góc Trên - Trái"],
-      ["hotCornerTR", "↗️ Góc Trên - Phải"],
-      ["hotCornerBL", "↙️ Góc Dưới - Trái"],
-      ["hotCornerBR", "↘️ Góc Dưới - Phải"]
+      ["hotCornerTL", "Góc Trên - Trái"],
+      ["hotCornerTR", "Góc Trên - Phải"],
+      ["hotCornerBL", "Góc Dưới - Trái"],
+      ["hotCornerBR", "Góc Dưới - Phải"]
     ].forEach(([key, title]) => {
       const box = el("div", "corner-box");
       const lbl = el("div", "corner-lbl", title);
@@ -1618,23 +2003,23 @@ const RENDER = {
 
   weather(p) {
     const cityOpts = [
-      ["Auto", "📍 Tự động theo GPS của máy"],
-      ["Hà Nội", "🇻🇳 Hà Nội"],
-      ["TP.HCM", "🇻🇳 TP. Hồ Chí Minh"],
-      ["Đà Nẵng", "🇻🇳 Đà Nẵng"],
-      ["Hải Phòng", "🇻🇳 Hải Phòng"],
-      ["Cần Thơ", "🇻🇳 Cần Thơ"],
-      ["Huế", "🇻🇳 Huế"],
-      ["Nha Trang", "🇻🇳 Nha Trang"],
-      ["Đà Lạt", "🇻🇳 Đà Lạt"],
-      ["Vũng Tàu", "🇻🇳 Vũng Tàu"],
-      ["Quy Nhơn", "🇻🇳 Quy Nhơn"],
-      ["Hạ Long", "🇻🇳 Hạ Long"],
-      ["Sa Pa", "🇻🇳 Sa Pa"],
-      ["Phú Quốc", "🇻🇳 Phú Quốc"],
-      ["Tokyo", "🇯🇵 Tokyo"],
-      ["Seoul", "🇰🇷 Seoul"],
-      ["Singapore", "🇸🇬 Singapore"]
+      ["Auto", "Tự động theo GPS của máy"],
+      ["Hà Nội", "Hà Nội"],
+      ["TP.HCM", "TP. Hồ Chí Minh"],
+      ["Đà Nẵng", "Đà Nẵng"],
+      ["Hải Phòng", "Hải Phòng"],
+      ["Cần Thơ", "Cần Thơ"],
+      ["Huế", "Huế"],
+      ["Nha Trang", "Nha Trang"],
+      ["Đà Lạt", "Đà Lạt"],
+      ["Vũng Tàu", "Vũng Tàu"],
+      ["Quy Nhơn", "Quy Nhơn"],
+      ["Hạ Long", "Hạ Long"],
+      ["Sa Pa", "Sa Pa"],
+      ["Phú Quốc", "Phú Quốc"],
+      ["Tokyo", "Tokyo"],
+      ["Seoul", "Seoul"],
+      ["Singapore", "Singapore"]
     ];
 
     p.append(
@@ -1647,11 +2032,11 @@ const RENDER = {
           ["F", "Độ F (°F)"]
         ]),
         segRow("weatherForecastMode", "Biểu đồ mặc định", "Tab biểu đồ hiển thị sẵn trên trang Thời tiết", [
-          ["hourly", "📈 Nhiệt độ"],
-          ["rain", "🌧️ Mưa & UV"],
-          ["daily", "📅 5 ngày"]
+          ["hourly", "Nhiệt độ"],
+          ["rain", "Mưa & UV"],
+          ["daily", "5 ngày"]
         ]),
-        toggleRow("weatherHeaderBadge", "Hiện nhiệt độ trên Header", "Hiển thị thẻ ⛅ Nhiệt độ cạnh đồng hồ khi mở tai thỏ"),
+        toggleRow("weatherHeaderBadge", "Hiện nhiệt độ trên Header", "Hiển thị thẻ Nhiệt độ cạnh đồng hồ khi mở tai thỏ"),
         toggleRow("weatherAlert", "Cảnh báo mưa to / dông bão", "Đẩy thông báo khi phát hiện thời tiết cực đoan")
       ),
       sectionLabel("Chủ đề Bầu trời trang Thời tiết"),
@@ -1661,10 +2046,10 @@ const RENDER = {
 
   ai(p) {
     const PROMPT_PRESETS = [
-      { id: "general", label: "⚡ Trợ lý đa năng", prompt: "Bạn là Island AI Assistant - một trợ lý thông minh trên Desktop Windows. Hãy trả lời ngắn gọn, chuẩn xác, súc tích bằng tiếng Việt." },
-      { id: "translate", label: "🌐 Dịch chuẩn xác", prompt: "Bạn là chuyên gia biên dịch song ngữ Việt - Anh - Trung - Nhật. Hãy dịch tự nhiên, giữ nguyên sắc thái ngữ cảnh và giải thích thuật ngữ nếu cần." },
-      { id: "coder", label: "💻 Kỹ sư Code", prompt: "Bạn là chuyên gia phần mềm Rust, JavaScript, TypeScript và hệ thống Windows. Trả lời thẳng trọng tâm, đưa mã nguồn sạch, giải thích ngắn gọn nguyên nhân và cách sửa." },
-      { id: "summary", label: "📝 Tóm tắt nhanh", prompt: "Hãy tóm tắt mọi nội dung được cung cấp thành các gạch đầu dòng ngắn gọn, làm nổi bật số liệu, kết luận và hành động quan trọng bằng tiếng Việt." }
+      { id: "general", label: "Trợ lý đa năng", prompt: "Bạn là Island AI Assistant - một trợ lý thông minh trên Desktop Windows. Hãy trả lời ngắn gọn, chuẩn xác, súc tích bằng tiếng Việt." },
+      { id: "translate", label: "Dịch chuẩn xác", prompt: "Bạn là chuyên gia biên dịch song ngữ Việt - Anh - Trung - Nhật. Hãy dịch tự nhiên, giữ nguyên sắc thái ngữ cảnh và giải thích thuật ngữ nếu cần." },
+      { id: "coder", label: "Kỹ sư Code", prompt: "Bạn là chuyên gia phần mềm Rust, JavaScript, TypeScript và hệ thống Windows. Trả lời thẳng trọng tâm, đưa mã nguồn sạch, giải thích ngắn gọn nguyên nhân và cách sửa." },
+      { id: "summary", label: "Tóm tắt nhanh", prompt: "Hãy tóm tắt mọi nội dung được cung cấp thành các gạch đầu dòng ngắn gọn, làm nổi bật số liệu, kết luận và hành động quan trọng bằng tiếng Việt." }
     ];
 
     // Chọn Mô hình AI
@@ -1681,7 +2066,7 @@ const RENDER = {
       btn.innerHTML = `
         <div class="ai-model-card-top">
           <span class="ai-model-card-name">${m.name}</span>
-          <span class="ai-model-card-tag">${isAct ? "✔ Đang dùng" : m.tag}</span>
+          <span class="ai-model-card-tag">${isAct ? `${uxSvg("check", 12)} Đang dùng` : m.tag}</span>
         </div>
         <div class="ai-model-card-desc">${m.desc}</div>
       `;
@@ -1695,10 +2080,10 @@ const RENDER = {
     modelRow.appendChild(modelGrid);
 
     const thinkDescMap = {
-      fast: "⚡ Nhanh: Trả lời trực tiếp tức thì, không tốn thời gian suy luận",
-      low: "💡 Thấp: Suy luận ngắn gọn, phù hợp tác vụ đơn giản",
-      medium: "⚖️ Vừa: Cân bằng giữa tốc độ phản hồi và độ sâu phân tích",
-      high: "🧠 Sâu: Suy luận đa bước kỹ lưỡng nhất cho bài toán phức tạp"
+      fast: "Nhanh: Trả lời trực tiếp tức thì, không tốn thời gian suy luận",
+      low: "Thấp: Suy luận ngắn gọn, phù hợp tác vụ đơn giản",
+      medium: "Vừa: Cân bằng giữa tốc độ phản hồi và độ sâu phân tích",
+      high: "Sâu: Suy luận đa bước kỹ lưỡng nhất cho bài toán phức tạp"
     };
 
     const curSizeKey = (Number(S.aiHeight) || 220) >= 400 ? "large" : ((Number(S.aiHeight) || 220) >= 300 ? "medium" : "compact");
@@ -1749,7 +2134,7 @@ const RENDER = {
 
     const clearHistRow = el("div", "row");
     clearHistRow.appendChild(rowText("Xóa lịch sử trò chuyện AI", "Làm trống file ai_history.txt và khung hội thoại hiện tại"));
-    const btnClrHist = el("button", "btn danger", "🗑️ Xóa lịch sử");
+    const btnClrHist = el("button", "btn danger", `${uxSvg("trash", 13)}<span>Xóa lịch sử</span>`);
     btnClrHist.addEventListener("click", () => {
       emit("island-action", { type: "ai_clear_history" }).catch(() => {});
       toast("Đã xóa toàn bộ lịch sử trò chuyện AI");
@@ -1761,10 +2146,10 @@ const RENDER = {
       card(
         modelRow,
         segBlockRow("aiThinkingLevel", "Mức độ tư duy (Thinking Effort)", thinkDescMap[S.aiThinkingLevel || "high"] || thinkDescMap.high, [
-          ["fast", "⚡ Nhanh"],
-          ["low", "💡 Thấp"],
-          ["medium", "⚖️ Vừa"],
-          ["high", "🧠 Sâu (Tối đa)"]
+          ["fast", "Nhanh"],
+          ["low", "Thấp"],
+          ["medium", "Vừa"],
+          ["high", "Sâu (Tối đa)"]
         ], () => renderPage()),
         toggleRow("aiStream", "Hiển thị câu trả lời từng chữ (Streaming)", "Chữ chạy mượt theo thời gian thực & hiển thị khối 'Quá trình suy nghĩ' khi bật tư duy"),
         toggleRow("aiSaveHistory", "Tự động lưu lịch sử trò chuyện", "Khôi phục lại 20 tin nhắn gần nhất khi khởi động lại ứng dụng"),
@@ -1799,25 +2184,27 @@ const RENDER = {
     const calRow = el("div", "row col");
     calRow.appendChild(buildCalendarPreview());
 
-    // ☁️ Thẻ đồng bộ Google Tasks 2 chiều
+    // Thẻ đồng bộ Google Tasks 2 chiều (Lucian #401 + #438)
     const gSyncRow = el("div", "row");
     const gStatusTitle = googleTasksStatus.connected
-      ? `🟢 Đã liên kết${googleTasksStatus.email ? `: ${googleTasksStatus.email}` : ""}`
-      : "⚪ Chưa liên kết tài khoản Google";
+      ? `<span class="status-dot on" aria-hidden="true"></span>Đã liên kết${googleTasksStatus.email ? `: ${googleTasksStatus.email}` : ""}`
+      : '<span class="status-dot" aria-hidden="true"></span>Chưa liên kết tài khoản Google';
     const gStatusDesc = googleTasksStatus.connected
       ? `Tự động đồng bộ 2 chiều với Google Tasks trên điện thoại${googleTasksStatus.last_sync ? ` · Đồng bộ lúc ${googleTasksStatus.last_sync}` : ""}`
-      : "Đăng nhập Google 1 lần để đồng bộ danh sách việc cần làm 2 chiều theo thời gian thực";
+      : (googleTasksStatus.has_default_creds
+        ? "Chỉ cần bấm Đăng nhập, chọn tài khoản Google và tích chọn quyền Google Tasks để đồng bộ 2 chiều tự động"
+        : "Đăng nhập Google 1 lần để đồng bộ danh sách việc cần làm 2 chiều theo thời gian thực");
     gSyncRow.appendChild(rowText(gStatusTitle, gStatusDesc));
     const gBtnWrap = el("div", "");
     gBtnWrap.style.display = "flex";
-    gBtnWrap.style.gap = "6px";
+    gBtnWrap.style.gap = "8px";
     gBtnWrap.style.flex = "none";
     gBtnWrap.style.alignItems = "center";
+    let inpCid = null;
+    let inpCsec = null;
+
     if (googleTasksStatus.connected) {
-      const btnSyncNow = el("button", "btn primary", "🔄 Đồng bộ ngay");
-      btnSyncNow.addEventListener("click", async () => {
-        btnSyncNow.disabled = true;
-        btnSyncNow.textContent = "⏳ Đang đồng bộ...";
+      const btnSyncNow = createMorphActionBtn(`${uxSvg("sync", 13)}<span>Đồng bộ ngay</span>`, async () => {
         toast("Đang đồng bộ Google Tasks...");
         try {
           let localTodos = [];
@@ -1849,13 +2236,14 @@ const RENDER = {
             deletedGoogleIds: deletedIds
           });
           if (res?.status) googleTasksStatus = res.status;
-          toast(`✅ Đã đồng bộ Google Tasks (${res?.todos?.length || 0} công việc)`);
+          toast(`Đã đồng bộ Google Tasks (${res?.todos?.length || 0} công việc)`);
+          setTimeout(() => { if (document.getElementById("page")?.isConnected) renderPage(); }, 950);
+          return true;
         } catch (err) {
           const st = await invoke("google_tasks_get_status").catch(() => null);
           if (st) googleTasksStatus = st;
-          toast(`❌ ${err}`);
-        } finally {
-          renderPage();
+          toast(`Lỗi: ${err}`);
+          return false;
         }
       });
       const btnDisc = el("button", "btn danger", "Ngắt kết nối");
@@ -1867,23 +2255,40 @@ const RENDER = {
       });
       gBtnWrap.append(btnSyncNow, btnDisc);
     } else {
-      const btnAuth = el("button", "btn primary", isGoogleAuthBusy ? "⏳ Đang chờ trình duyệt..." : "🔗 Đăng nhập Google Tasks");
-      if (isGoogleAuthBusy) btnAuth.disabled = true;
+      const btnAuth = createGoogleAuthBtn(isGoogleAuthBusy);
       btnAuth.addEventListener("click", async () => {
         if (isGoogleAuthBusy) return;
+        const liveCid = (inpCid ? inpCid.value : S.googleClientId || "").trim();
+        const liveCsec = (inpCsec ? inpCsec.value : S.googleClientSecret || "").trim();
+        if (liveCid !== (S.googleClientId || "") || liveCsec !== (S.googleClientSecret || "")) {
+          S.googleClientId = liveCid;
+          S.googleClientSecret = liveCsec;
+          commit("googleClientId");
+        }
+        if (!googleTasksStatus.has_default_creds && !googleTasksStatus.client_id && (!liveCid || !liveCsec)) {
+          if (!liveCid && inpCid) inpCid.focus();
+          else if (!liveCsec && inpCsec) inpCsec.focus();
+          toast("Chưa có khóa Google OAuth! Hãy bấm 'Nạp client_secret.json' hoặc dán Client ID & Client Secret bên dưới.");
+          return;
+        }
         isGoogleAuthBusy = true;
-        renderPage();
+        btnAuth.classList.add("is-busy");
+        btnAuth.disabled = true;
+        btnAuth.setAttribute("aria-busy", "true");
         try {
           const res = await invoke("google_tasks_start_auth", {
-            clientId: S.googleClientId || null,
-            clientSecret: S.googleClientSecret || null
+            clientId: liveCid || null,
+            clientSecret: liveCsec || null
           });
           if (res) googleTasksStatus = res;
-          toast(`✅ Đã liên kết & đồng bộ ${res?.email || "Google Tasks"}!`);
+          btnAuth.classList.remove("is-busy");
+          btnAuth.removeAttribute("aria-busy");
+          btnAuth.classList.add("is-ok");
+          toast(`Đã liên kết & đồng bộ ${res?.email || "Google Tasks"}!`);
+          setTimeout(() => { isGoogleAuthBusy = false; renderPage(); }, 950);
         } catch (err) {
-          toast(`❌ ${err}`);
-        } finally {
           isGoogleAuthBusy = false;
+          toast(`Lỗi: ${err}`);
           renderPage();
         }
       });
@@ -1892,16 +2297,31 @@ const RENDER = {
     gSyncRow.appendChild(gBtnWrap);
 
     const gCredRow = el("div", "row col");
-    const gCredHdr = el("div", "cfg-inline-row");
-    gCredHdr.style.justifyContent = "space-between";
-    gCredHdr.style.width = "100%";
+    const advDetails = el("details", "gtask-adv");
+    advDetails.open = !googleTasksStatus.has_default_creds;
+    const advSummary = el(
+      "summary",
+      "gtask-adv-sum",
+      googleTasksStatus.has_default_creds
+        ? "Tùy chọn nâng cao: Dùng khóa OAuth riêng (không bắt buộc — đã cấu hình sẵn)"
+        : "Cấu hình khóa Google OAuth Desktop (cần nạp client_secret.json)"
+    );
+    const advBody = el("div", "gtask-adv-body");
+
+    const gCredHdr = el("div", "gtask-cred-hdr");
     gCredHdr.appendChild(rowText(
       "Khóa Google OAuth Desktop",
       googleTasksStatus.has_default_creds
-        ? "Đã nhúng sẵn khóa dự án Island Tasks — bạn chỉ cần bấm Đăng nhập ở trên (hoặc nạp file JSON riêng nếu muốn đổi)"
-        : "Nạp tệp client_secret.json từ Google Cloud Console hoặc dán thủ công"
+        ? "Đã phát hiện sẵn khóa dự án — bạn chỉ cần bấm Đăng nhập ở trên (hoặc nạp file JSON riêng nếu muốn đổi)"
+        : "Bản cài này chưa nhúng sẵn khóa OAuth. Hãy nạp tệp client_secret.json từ Google Cloud Console (Desktop App) hoặc dán Client ID & Client Secret bên dưới."
     ));
-    const btnImportJson = el("button", "btn", "📂 Nạp client_secret.json");
+    const gCredBtns = el("div", "gtask-cred-btns");
+    const btnOpenConsole = el("button", "btn", `${uxSvg("globe", 13)}<span>Lấy khóa Google</span>`);
+    btnOpenConsole.title = "Mở Google Cloud Console → Credentials để tải client_secret.json (Desktop App)";
+    btnOpenConsole.addEventListener("click", () => {
+      invoke("open_path_in_explorer", { path: "https://console.cloud.google.com/apis/credentials" }).catch(() => {});
+    });
+    const btnImportJson = el("button", "btn", `${uxSvg("folder", 13)}<span>Nạp client_secret.json</span>`);
     btnImportJson.addEventListener("click", () => {
       const inp = document.createElement("input");
       inp.type = "file";
@@ -1916,44 +2336,56 @@ const RENDER = {
           const cid = String(root.client_id || "").trim();
           const csec = String(root.client_secret || "").trim();
           if (!cid || !csec) {
-            toast("❌ File JSON thiếu client_id hoặc client_secret");
+            toast("Lỗi: File JSON thiếu client_id hoặc client_secret");
             return;
           }
           S.googleClientId = cid;
           S.googleClientSecret = csec;
           commit("googleClientId");
-          toast("Đã nạp khóa OAuth Google thành công!");
+          toast("Đã nạp khóa OAuth Google! Bấm 'Đăng nhập với Google' để liên kết.");
           renderPage();
         } catch (_) {
-          toast("❌ Không thể đọc file JSON");
+          toast("Lỗi: Không thể đọc file JSON");
         }
       };
       inp.click();
     });
-    gCredHdr.appendChild(btnImportJson);
+    gCredBtns.append(btnOpenConsole, btnImportJson);
+    gCredHdr.appendChild(gCredBtns);
 
-    const gInputs = el("div", "cfg-inline-row");
-    gInputs.style.width = "100%";
-    const inpCid = el("input", "cfg-input");
-    inpCid.placeholder = "Client ID (để trống = dùng mặc định Island)";
+    const gInputs = el("div", "gtask-cred-inputs");
+    inpCid = el("input", "cfg-input");
+    inpCid.placeholder = googleTasksStatus.has_default_creds
+      ? "Client ID (để trống = dùng mặc định)"
+      : "Bắt buộc: Dán Google OAuth Client ID";
     inpCid.value = S.googleClientId || "";
+    inpCid.addEventListener("input", () => {
+      S.googleClientId = inpCid.value.trim();
+    });
     inpCid.addEventListener("change", () => {
       set("googleClientId", inpCid.value.trim());
       toast("Đã lưu Client ID tùy chỉnh");
     });
-    const inpCsec = el("input", "cfg-input");
+    inpCsec = el("input", "cfg-input");
     inpCsec.type = "password";
-    inpCsec.placeholder = "Client Secret (để trống = dùng mặc định)";
+    inpCsec.placeholder = googleTasksStatus.has_default_creds
+      ? "Client Secret (để trống = dùng mặc định)"
+      : "Bắt buộc: Dán Google OAuth Client Secret";
     inpCsec.value = S.googleClientSecret || "";
+    inpCsec.addEventListener("input", () => {
+      S.googleClientSecret = inpCsec.value.trim();
+    });
     inpCsec.addEventListener("change", () => {
       set("googleClientSecret", inpCsec.value.trim());
       toast("Đã lưu Client Secret tùy chỉnh");
     });
     gInputs.append(inpCid, inpCsec);
-    gCredRow.append(gCredHdr, gInputs);
+    advBody.append(gCredHdr, gInputs);
+    advDetails.append(advSummary, advBody);
+    gCredRow.appendChild(advDetails);
 
     p.append(
-      sectionLabel("☁️ Đồng bộ Google Tasks (Điện thoại & Máy tính)"),
+      sectionLabel("Đồng bộ Google Tasks (Điện thoại & Máy tính)"),
       card(gSyncRow, gCredRow),
       sectionLabel("Việc cần làm & Lịch biểu"),
       card(
@@ -1991,52 +2423,52 @@ const RENDER = {
 
   utilities(p) {
     const widgetOptions = [
-      ["this_week", "📅 Tuần này (Lịch & Việc)"],
-      ["weather", "⛅ Thời tiết trực tiếp"],
-      ["system_monitor", "📊 Hệ thống (CPU, RAM & Mạng)"],
-      ["water", "💧 Nước uống 7 ngày"],
-      ["focus_today", "🍅 Tập trung Pomodoro"],
-      ["world_clock", "🌍 Đồng hồ thế giới"],
-      ["battery", "🔋 Năng lượng Pin"],
-      ["moon", "🌙 Chu kỳ Mặt trăng"],
-      ["countdown", "🎆 Đếm ngược Sự kiện"],
-      ["next_prayer", "🕌 Giờ cầu nguyện"]
+      ["this_week", "Tuần này (Lịch & Việc)"],
+      ["weather", "Thời tiết trực tiếp"],
+      ["system_monitor", "Hệ thống (CPU, RAM & Mạng)"],
+      ["water", "Nước uống 7 ngày"],
+      ["focus_today", "Tập trung Pomodoro"],
+      ["world_clock", "Đồng hồ thế giới"],
+      ["battery", "Năng lượng Pin"],
+      ["moon", "Chu kỳ Mặt trăng"],
+      ["countdown", "Đếm ngược Sự kiện"],
+      ["next_prayer", "Giờ cầu nguyện"]
     ];
     const cityOptions = [
-      ["Hà Nội", "🇻🇳 Hà Nội (GMT+7)"],
-      ["TP.HCM", "🇻🇳 TP.HCM (GMT+7)"],
-      ["Đà Nẵng", "🇻🇳 Đà Nẵng (GMT+7)"],
-      ["Tokyo", "🇯🇵 Tokyo (GMT+9)"],
-      ["Seoul", "🇰🇷 Seoul (GMT+9)"],
-      ["Singapore", "🇸🇬 Singapore (GMT+8)"],
-      ["London", "🇬🇧 London"],
-      ["Paris", "🇫🇷 Paris"],
-      ["New York", "🇺🇸 New York"],
-      ["Sydney", "🇦🇺 Sydney"],
-      ["Mecca", "🇸🇦 Mecca"]
+      ["Hà Nội", "Hà Nội (GMT+7)"],
+      ["TP.HCM", "TP.HCM (GMT+7)"],
+      ["Đà Nẵng", "Đà Nẵng (GMT+7)"],
+      ["Tokyo", "Tokyo (GMT+9)"],
+      ["Seoul", "Seoul (GMT+9)"],
+      ["Singapore", "Singapore (GMT+8)"],
+      ["London", "London"],
+      ["Paris", "Paris"],
+      ["New York", "New York"],
+      ["Sydney", "Sydney"],
+      ["Mecca", "Mecca"]
     ];
     const eventOptions = [
-      ["new_year", "🎆 Tết Dương Lịch (01/01)"],
-      ["tet_am", "🧧 Tết Nguyên Đán"],
-      ["valentine", "💖 Lễ Tình Nhân (14/02)"],
-      ["quoc_khanh", "🇻🇳 Quốc Khánh (02/09)"],
-      ["christmas", "🎄 Giáng Sinh (25/12)"]
+      ["new_year", "Tết Dương Lịch (01/01)"],
+      ["tet_am", "Tết Nguyên Đán"],
+      ["valentine", "Lễ Tình Nhân (14/02)"],
+      ["quoc_khanh", "Quốc Khánh (02/09)"],
+      ["christmas", "Giáng Sinh (25/12)"]
     ];
 
     const quickCleanRow = el("div", "row");
     quickCleanRow.appendChild(rowText("Dọn dẹp dữ liệu tạm nhanh", "Xóa nhanh danh sách khay tệp, lịch sử Clipboard hoặc thông báo đã lưu"));
     const cleanBtns = el("div", "seg");
-    const bShelf = el("button", "", "🗑️ Khay tệp");
+    const bShelf = el("button", "", `${uxSvg("trash", 12)}<span>Khay tệp</span>`);
     bShelf.addEventListener("click", () => {
       emit("island-action", { type: "shelf_clear" }).catch(() => {});
       toast("Đã dọn sạch khay tệp");
     });
-    const bClip = el("button", "", "📋 Clipboard");
+    const bClip = el("button", "", `${uxSvg("trash", 12)}<span>Clipboard</span>`);
     bClip.addEventListener("click", () => {
       emit("island-action", { type: "clipboard_clear" }).catch(() => {});
       toast("Đã xóa lịch sử Clipboard");
     });
-    const bNotif = el("button", "", "🔔 Thông báo");
+    const bNotif = el("button", "", `${uxSvg("trash", 12)}<span>Thông báo</span>`);
     bNotif.addEventListener("click", () => {
       emit("island-action", { type: "notif_clear" }).catch(() => {});
       toast("Đã xóa toàn bộ thông báo");
@@ -2048,15 +2480,15 @@ const RENDER = {
     const hudCard = el("div", "card");
     const hudGrid = el("div", "pages-toggle-grid");
     [
-      ["hudVolume", "🔊 HUD Âm lượng", "Vòng tròn khi tăng/giảm"],
-      ["hudBrightness", "☀️ HUD Độ sáng", "Thay đổi sáng laptop"],
-      ["hudCaps", "🔠 HUD Caps Lock", "Trạng thái viết hoa"],
-      ["hudLanguage", "⌨️ HUD Bộ gõ", "VIE / ENG khi chuyển phím"],
-      ["popupBattery", "🔋 Cảnh báo Pin", "Cắm sạc, yếu ≤20% & đầy"],
-      ["popupWifi", "📶 Trạng thái Wi-Fi", "Mất hoặc có mạng lại"],
-      ["popupBluetooth", "🎧 Bluetooth & USB", "Kết nối / Ngắt thiết bị"],
-      ["privacyIndicator", "🟢 Camera & Micro", "Chấm báo & popup khi bật"],
-      ["popupDownloads", "⬇️ Tiến trình tải về", "Chrome, Edge & Steam"]
+      ["hudVolume", "HUD Âm lượng", "Vòng tròn khi tăng/giảm"],
+      ["hudBrightness", "HUD Độ sáng", "Thay đổi sáng laptop"],
+      ["hudCaps", "HUD Caps Lock", "Trạng thái viết hoa"],
+      ["hudLanguage", "HUD Bộ gõ", "VIE / ENG khi chuyển phím"],
+      ["popupBattery", "Cảnh báo Pin", "Cắm sạc, yếu ≤20% & đầy"],
+      ["popupWifi", "Trạng thái Wi-Fi", "Mất hoặc có mạng lại"],
+      ["popupBluetooth", "Bluetooth & USB", "Kết nối / Ngắt thiết bị"],
+      ["privacyIndicator", "Camera & Micro", "Chấm báo & popup khi bật"],
+      ["popupDownloads", "Tiến trình tải về", "Chrome, Edge & Steam"]
     ].forEach(([k, name, sub]) => hudGrid.appendChild(compactToggleChip(k, name, sub)));
     hudCard.appendChild(hudGrid);
 
@@ -2114,7 +2546,7 @@ const RENDER = {
     top.innerHTML = `
       <div class="about-logo"><img src="robot-avatar-dark.svg" alt="Island Avatar" /></div>
       <div>
-        <div class="about-name">Island 1.2.0</div>
+        <div class="about-name">Island 1.2.1</div>
         <div class="row-d">Dynamic Island + Desktop Shell Suite cho Windows · GPS Thời tiết &amp; AI Đa mô hình</div>
       </div>`;
     const info = el("div", "row");
@@ -2125,18 +2557,13 @@ const RENDER = {
 
     const updCard = el("div", "card");
     const updRow = el("div", "row");
-    updRow.appendChild(rowText("Kiểm tra cập nhật (GitHub)", "So sánh phiên bản hiện tại (1.2.0) với bản phát hành tham chiếu"));
-    const btnChkUpd = el("button", "btn", "🔄 Kiểm tra ngay");
+    updRow.appendChild(rowText("Kiểm tra cập nhật (GitHub)", "So sánh phiên bản hiện tại (1.2.1) với bản phát hành tham chiếu"));
     const updBox = el("div", "update-box");
-    btnChkUpd.addEventListener("click", async () => {
-      btnChkUpd.disabled = true;
-      btnChkUpd.textContent = "Đang kiểm tra...";
+    const btnChkUpd = createMorphActionBtn(`${uxSvg("sync", 13)}<span>Kiểm tra ngay</span>`, async () => {
       const res = await invoke("check_app_update", { repo: "ThanhDuy-Dev2006/Island" }).catch(() => null);
-      btnChkUpd.disabled = false;
-      btnChkUpd.textContent = "🔄 Kiểm tra ngay";
       if (!res || res.error) {
         updBox.textContent = `Không kiểm tra được lúc này (${res?.error || "lỗi mạng"}).`;
-        return;
+        return false;
       }
       updBox.innerHTML = `Phiên bản hiện tại: <b>${res.current}</b> · Upstream mới nhất: <b>${res.latest || "?"}</b><br/>${res.notes ? res.notes.slice(0, 180) : ""}`;
       if (res.page_url) {
@@ -2144,6 +2571,7 @@ const RENDER = {
         lnk.addEventListener("click", () => invoke("open_path_in_explorer", { path: res.page_url }).catch(() => {}));
         updBox.appendChild(lnk);
       }
+      return true;
     });
     updRow.appendChild(btnChkUpd);
     updCard.append(updRow, updBox);
@@ -2159,7 +2587,7 @@ const RENDER = {
 
     const recoverRow = el("div", "row");
     recoverRow.appendChild(rowText("Khôi phục Taskbar & Cửa sổ", "Hiện lại thanh Taskbar Windows và đưa mọi cửa sổ Scene về vị trí bình thường"));
-    const btnRecAll = el("button", "btn", "🛟 Khôi phục ngay");
+    const btnRecAll = el("button", "btn", `${uxSvg("shield", 13)}<span>Khôi phục ngay</span>`);
     btnRecAll.addEventListener("click", async () => {
       set("hideTaskbar", false);
       set("enableScene", false);

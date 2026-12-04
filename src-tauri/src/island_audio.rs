@@ -312,7 +312,7 @@ unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static s
     let mut silent_runs = 0u32;
 
     loop {
-        let sleep_ms = if silent_runs > 35 { 90 } else { 32 };
+        let sleep_ms = if silent_runs > 35 { 150 } else { 32 };
         std::thread::sleep(Duration::from_millis(sleep_ms));
 
         if last_check.elapsed() >= Duration::from_secs(2) {
@@ -360,15 +360,17 @@ unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static s
             }
             let _ = unsafe { capture.ReleaseBuffer(frames) };
 
-            analyzer.push(&mono, |b| {
-                for (i, v) in b.iter().enumerate() {
+            if !(silent && !had_audio && silent_runs > 12) {
+                analyzer.push(&mono, |b| {
+                    for (i, v) in b.iter().enumerate() {
+                        let u = (v * 100.0).round().clamp(0.0, 100.0) as u32;
+                        BAND_ATOMICS[i].store(u, Ordering::Relaxed);
+                    }
+                });
+                for (i, v) in analyzer.spectrum().iter().enumerate() {
                     let u = (v * 100.0).round().clamp(0.0, 100.0) as u32;
-                    BAND_ATOMICS[i].store(u, Ordering::Relaxed);
+                    SPEC_ATOMICS[i].store(u, Ordering::Relaxed);
                 }
-            });
-            for (i, v) in analyzer.spectrum().iter().enumerate() {
-                let u = (v * 100.0).round().clamp(0.0, 100.0) as u32;
-                SPEC_ATOMICS[i].store(u, Ordering::Relaxed);
             }
         }
 

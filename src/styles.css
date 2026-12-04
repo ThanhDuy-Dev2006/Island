@@ -1462,7 +1462,7 @@ button:active {
   transform: translateY(0) scale(1);
 }
 
-/* 1. WINK (Nháy mắt tinh nghịch 😉) */
+/* 1. WINK (Nháy mắt tinh nghịch) */
 .mn[data-mood="wink"] .eyes .eye:last-of-type {
   height: 4px !important;
   border-radius: 8px 8px 2px 2px;
@@ -1478,7 +1478,7 @@ button:active {
   transform: translateX(-35%) rotate(-12deg) scaleX(1.15);
 }
 
-/* 2. LOVE / SUPER-LOVE (Mắt trái tim hồng rực ♥‿♥) */
+/* 2. LOVE / SUPER-LOVE (Mắt trái tim hồng rực) */
 @keyframes heart-beat-eye {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.25); }
@@ -1513,7 +1513,7 @@ button:active {
   border-radius: 0 0 8px 8px;
 }
 
-/* 3. STARRY (Mắt ngôi sao lấp lánh ✦‿✦ khi hoàn thành việc / đạt mục tiêu) */
+/* 3. STARRY (Mắt ngôi sao lấp lánh khi hoàn thành việc / đạt mục tiêu) */
 @keyframes star-twinkle-eye {
   0%, 100% { transform: scale(1) rotate(0deg); }
   50% { transform: scale(1.22) rotate(12deg); }
@@ -1544,7 +1544,7 @@ button:active {
   background: rgba(255, 190, 60, 0.35);
 }
 
-/* 4. FOCUSED (Mắt quyết tâm Tập trung Pomodoro 🔥 Ò_Ó) */
+/* 4. FOCUSED (Mắt quyết tâm Tập trung Pomodoro) */
 .mn[data-mood="focused"] .eyes .eye:first-of-type {
   clip-path: polygon(0% 0%, 100% 24%, 100% 100%, 0% 100%);
   box-shadow: 0 0 9px 1px rgba(255, 110, 50, 0.9) !important;
@@ -1566,7 +1566,7 @@ button:active {
   border-bottom: 1.8px solid #ffb38a;
 }
 
-/* 5. RELAXED (Thư giãn nghỉ giải lao ☕ ˘‿˘) */
+/* 5. RELAXED (Thư giãn nghỉ giải lao) */
 .mn[data-mood="relaxed"] .eyes .eye {
   height: 4.5px !important;
   border-radius: 2px 2px 8px 8px;
@@ -1577,7 +1577,7 @@ button:active {
   border-radius: 1px 1px 5px 5px;
 }
 
-/* 6. THIRSTY (Khát nước / Cầu cứu 💧 ◕︵◕) */
+/* 6. THIRSTY (Khát nước / Cầu cứu) */
 @keyframes watery-shiver {
   0%, 100% { transform: translateX(0) scaleY(1.05); }
   50% { transform: translateX(0.7px) scaleY(0.96); }
@@ -1640,7 +1640,7 @@ button:active {
   border-radius: 50%;
 }
 
-/* 8. SURPRISED (Ngạc nhiên / Háo hức đón tệp 😲) */
+/* 8. SURPRISED (Ngạc nhiên / Háo hức đón tệp) */
 @keyframes surprised-pop {
   0%, 100% { transform: scale(1.18); }
   50% { transform: scale(1.02); }
@@ -1664,7 +1664,7 @@ button:active {
   border-radius: 50%;
 }
 
-/* 9. CHARGING (Nạp năng lượng ⚡) */
+/* 9. CHARGING (Nạp năng lượng) */
 @keyframes charge-glow-eye {
   0%, 100% { filter: brightness(1); transform: scaleY(1); }
   50% { filter: brightness(1.45); transform: scaleY(1.14); }
@@ -1676,7 +1676,7 @@ button:active {
   animation: charge-glow-eye 0.7s ease-in-out infinite !important;
 }
 
-/* 10. TIRED / SLEEPY (Mệt mỏi / Ngáp ngủ khi pin yếu hoặc đêm khuya 🌙) */
+/* 10. TIRED / SLEEPY (Mệt mỏi / Ngáp ngủ khi pin yếu hoặc đêm khuya) */
 .mn[data-mood="tired"] .eyes .eye {
   height: 5px !important;
   clip-path: polygon(0% 35%, 100% 35%, 100% 100%, 0% 100%);
@@ -3149,16 +3149,16 @@ svg.ctl {
   from { opacity: 0; transform: translate(-50%, 3px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
-.mn.page-icons .dots i[data-page="music"]:hover::after { content: "🎵 Nhạc"; }
-.mn.page-icons .dots i[data-page="today"]:hover::after { content: "📅 Hôm nay"; }
-.mn.page-icons .dots i[data-page="weather"]:hover::after { content: "⛅ Thời tiết"; }
-.mn.page-icons .dots i[data-page="widgets"]:hover::after { content: "🧩 Tiện ích"; }
-.mn.page-icons .dots i[data-page="pomo"]:hover::after { content: "⏱ Hẹn giờ"; }
-.mn.page-icons .dots i[data-page="water"]:hover::after { content: "💧 Nước"; }
-.mn.page-icons .dots i[data-page="shelf"]:hover::after { content: "📁 Khay & Clip"; }
-.mn.page-icons .dots i[data-page="todo"]:hover::after { content: "✓ Việc làm"; }
-.mn.page-icons .dots i[data-page="prayer"]:hover::after { content: "🕌 Cầu nguyện"; }
-.mn.page-icons .dots i[data-page="ai"]:hover::after { content: "🤖 Trợ lý AI"; }
+.mn.page-icons .dots i[data-page="music"]:hover::after { content: "Nhạc"; }
+.mn.page-icons .dots i[data-page="today"]:hover::after { content: "Hôm nay"; }
+.mn.page-icons .dots i[data-page="weather"]:hover::after { content: "Thời tiết"; }
+.mn.page-icons .dots i[data-page="widgets"]:hover::after { content: "Tiện ích"; }
+.mn.page-icons .dots i[data-page="pomo"]:hover::after { content: "Hẹn giờ"; }
+.mn.page-icons .dots i[data-page="water"]:hover::after { content: "Nước"; }
+.mn.page-icons .dots i[data-page="shelf"]:hover::after { content: "Khay & Clip"; }
+.mn.page-icons .dots i[data-page="todo"]:hover::after { content: "Việc làm"; }
+.mn.page-icons .dots i[data-page="prayer"]:hover::after { content: "Cầu nguyện"; }
+.mn.page-icons .dots i[data-page="ai"]:hover::after { content: "Trợ lý AI"; }
 
 
 /* ============================================================
@@ -3260,11 +3260,11 @@ svg.ctl {
   50% { transform: translateX(-50%) scaleY(0.35); }
 }
 
-/* 🎵 MUSIC: giữ đôi mắt sáng rõ, không đeo kính râm khi đang phát nhạc */
+/* MUSIC: giữ đôi mắt sáng rõ, không đeo kính râm khi đang phát nhạc */
 .mn[data-mood="dancing"] :is(.mp-shades, .pet-shades) { display: none !important; }
 .mn[data-mood="dancing"] :is(.eyes .eye, .mp-face .mp-eye) { opacity: 1; }
 
-/* 😭 CRY: khóc nhè (pin yếu < 10%) */
+/* CRY: khóc nhè (pin yếu < 10%) */
 .mn[data-mood="cry"] :is(.mp-tear, .pet-tear) { display: block; animation: tear-fall 1s ease-in infinite; }
 .mn[data-mood="cry"] :is(.mp-tear.right, .pet-tear.right) { animation-delay: 0.45s; }
 .mn[data-mood="cry"] .eyes .eye { height: 6px !important; border-radius: 2px 2px 9px 9px; animation: none; }
@@ -3278,7 +3278,7 @@ svg.ctl {
 }
 .mn[data-mood="cry"] :is(.eyes, .mp-face) { animation: pet-sob 0.4s ease-in-out infinite; }
 
-/* 😤 ANGRY: phồng má cáu, nổi gân 💢 */
+/* ANGRY: phồng má cáu */
 .mn[data-mood="angry"] :is(.mp-anger, .pet-anger) { display: block; animation: anger-pulse 0.45s ease-in-out infinite; }
 .mn[data-mood="angry"] .eyes .eye {
   background: linear-gradient(180deg, #ff9a8a, #ff2d2d) !important;
@@ -3299,7 +3299,7 @@ svg.ctl {
 .mn[data-mood="angry"] .mp-mouth { width: 5px; border-radius: 0; border-bottom: 1.4px solid #ffb3b3; }
 .mn[data-mood="angry"] :is(.eyes, .mp-face) { animation: pet-fume 0.14s linear infinite alternate; }
 
-/* 😌 PAT: được xoa đầu ˘◡˘ */
+/* PAT: được xoa đầu */
 .mn[data-mood="pat"] .eyes .eye { height: 4px !important; border-radius: 1px 1px 9px 9px; animation: none; }
 .mn[data-mood="pat"] .mp-face .mp-eye { height: 2.2px !important; border-radius: 1px 1px 5px 5px; animation: none; }
 .mn[data-mood="pat"] :is(.pet-blush, .mp-blush) { transform: scale(1.6); background: rgba(255, 105, 170, 0.95); }
@@ -3309,7 +3309,7 @@ svg.ctl {
 .mn[data-mood="pat"] :is(.cat-ear.left, .fox-ear.left, .shb-ear.left, .bun-ear.left, .mp-ear.left, .mp-fox.left, .mp-shb.left, .mp-bun.left) { transform: rotate(-26deg) translateY(1px) !important; }
 .mn[data-mood="pat"] :is(.cat-ear.right, .fox-ear.right, .shb-ear.right, .bun-ear.right, .mp-ear.right, .mp-fox.right, .mp-shb.right, .mp-bun.right) { transform: rotate(26deg) translateY(1px) !important; }
 
-/* 🍪 EATING: nhai nhóp nhép */
+/* EATING: nhai nhóp nhép */
 .mn[data-mood="eating"] .eyes .eye { height: 5px !important; border-radius: 8px 8px 2px 2px; animation: none; }
 .mn[data-mood="eating"] .mp-face .mp-eye { height: 2.6px !important; border-radius: 5px 5px 1px 1px; animation: none; }
 .mn[data-mood="eating"] :is(.pet-blush, .mp-blush) { transform: scale(1.5); background: rgba(255, 120, 150, 0.95); }
@@ -3324,7 +3324,7 @@ svg.ctl {
   animation: munch 0.32s ease-in-out infinite;
 }
 
-/* ✨ HẠT BAY (Object Pool cố định 6 thẻ / vị trí) */
+/* HẠT BAY (Object Pool cố định 6 thẻ / vị trí) */
 .pet-particle {
   position: absolute;
   left: 50%;
@@ -5476,7 +5476,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 88% at 38% 106%, rgba(251, 191, 36, 0.48) 0%, rgba(56, 189, 248, 0.34) 48%, rgba(99, 102, 241, 0.15) 78%, transparent 96%);
 }
 
-/* 1. Sunny Gold (☀️ Nắng Vàng Rực Rỡ) */
+/* 1. Sunny Gold (Nắng Vàng Rực Rỡ) */
 .l-weather[data-wth-eff="sunny_gold"] {
   --wth-c1: #fbbf24;
   --wth-c2: #f97316;
@@ -5487,7 +5487,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 30% 106%, rgba(251, 191, 36, 0.56) 0%, rgba(249, 115, 22, 0.35) 45%, rgba(56, 189, 248, 0.24) 78%, transparent 96%);
 }
 
-/* 2. Rain Neon (🌧️ Mưa Đêm Sài Gòn) */
+/* 2. Rain Neon (Mưa Đêm Sài Gòn) */
 .l-weather[data-wth-eff="rain_neon"] {
   --wth-c1: #0ea5e9;
   --wth-c2: #3b82f6;
@@ -5498,7 +5498,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 48% 108%, rgba(14, 165, 233, 0.58) 0%, rgba(37, 99, 235, 0.38) 48%, rgba(99, 102, 241, 0.2) 78%, transparent 96%);
 }
 
-/* 3. Thunder Storm (⛈️ Giông Bão Sấm Sét) */
+/* 3. Thunder Storm (Giông Bão Sấm Sét) */
 .l-weather[data-wth-eff="thunder_storm"] {
   --wth-c1: #c084fc;
   --wth-c2: #6366f1;
@@ -5509,7 +5509,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 48% 108%, rgba(139, 92, 246, 0.6) 0%, rgba(79, 70, 229, 0.4) 46%, rgba(14, 165, 233, 0.24) 78%, transparent 96%);
 }
 
-/* 4. Starry Night (🌌 Đêm Sao Ngân Hà) */
+/* 4. Starry Night (Đêm Sao Ngân Hà) */
 .l-weather[data-wth-eff="starry_night"] {
   --wth-c1: #818cf8;
   --wth-c2: #c084fc;
@@ -5520,7 +5520,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 50% 108%, rgba(99, 102, 241, 0.56) 0%, rgba(168, 85, 247, 0.36) 48%, rgba(30, 58, 138, 0.24) 78%, transparent 96%);
 }
 
-/* 5. Aurora Sky (✨ Cực Quang Bắc Cực) */
+/* 5. Aurora Sky (Cực Quang Bắc Cực) */
 .l-weather[data-wth-eff="aurora_sky"] {
   --wth-c1: #00f5d4;
   --wth-c2: #06b6d4;
@@ -5531,7 +5531,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 46% 108%, rgba(0, 245, 212, 0.56) 0%, rgba(6, 182, 212, 0.36) 46%, rgba(168, 85, 247, 0.26) 78%, transparent 96%);
 }
 
-/* 6. Sunset Beach (🌇 Hoàng Hôn Biển Đảo) */
+/* 6. Sunset Beach (Hoàng Hôn Biển Đảo) */
 .l-weather[data-wth-eff="sunset_beach"] {
   --wth-c1: #fb7185;
   --wth-c2: #fb923c;
@@ -5542,7 +5542,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 42% 108%, rgba(244, 63, 94, 0.55) 0%, rgba(249, 115, 22, 0.4) 48%, rgba(251, 191, 36, 0.22) 78%, transparent 96%);
 }
 
-/* 7. Snow Winter (❄️ Tuyết Trắng Mùa Đông) */
+/* 7. Snow Winter (Tuyết Trắng Mùa Đông) */
 .l-weather[data-wth-eff="snow_winter"] {
   --wth-c1: #e0f2fe;
   --wth-c2: #38bdf8;
@@ -5553,7 +5553,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 50% 108%, rgba(186, 230, 253, 0.5) 0%, rgba(56, 189, 248, 0.34) 48%, rgba(129, 140, 248, 0.2) 78%, transparent 96%);
 }
 
-/* 8. Sakura Breeze (🌸 Gió Xuân Anh Đào) */
+/* 8. Sakura Breeze (Gió Xuân Anh Đào) */
 .l-weather[data-wth-eff="sakura_breeze"] {
   --wth-c1: #f9a8d4;
   --wth-c2: #ec4899;
@@ -5564,7 +5564,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 46% 108%, rgba(244, 114, 182, 0.54) 0%, rgba(236, 72, 153, 0.34) 48%, rgba(192, 132, 252, 0.22) 78%, transparent 96%);
 }
 
-/* 9. Cyber Weather (⚡ Cyberpunk Neon) */
+/* 9. Cyber Weather (Cyberpunk Neon) */
 .l-weather[data-wth-eff="cyber_weather"] {
   --wth-c1: #00f5d4;
   --wth-c2: #f43f5e;
@@ -5575,7 +5575,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 50% 108%, rgba(244, 63, 94, 0.54) 0%, rgba(0, 245, 212, 0.38) 48%, rgba(124, 58, 237, 0.26) 78%, transparent 96%);
 }
 
-/* 10. Emerald Forest (🌿 Rừng Nhiệt Đới) */
+/* 10. Emerald Forest (Rừng Nhiệt Đới) */
 .l-weather[data-wth-eff="emerald_forest"] {
   --wth-c1: #34d399;
   --wth-c2: #10b981;
@@ -5586,7 +5586,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 46% 108%, rgba(52, 211, 153, 0.54) 0%, rgba(16, 185, 129, 0.35) 48%, rgba(14, 165, 233, 0.2) 78%, transparent 96%);
 }
 
-/* 11. Cloudy Mist (☁️ Mây Mù Sương Khói) */
+/* 11. Cloudy Mist (Mây Mù Sương Khói) */
 .l-weather[data-wth-eff="cloudy_mist"] {
   --wth-c1: #93c5fd;
   --wth-c2: #60a5fa;
@@ -5597,7 +5597,7 @@ body.is-resizing-ai {
   --wth-ambient-bg: radial-gradient(ellipse 96% 90% at 46% 108%, rgba(148, 163, 184, 0.46) 0%, rgba(56, 189, 248, 0.28) 48%, rgba(99, 102, 241, 0.16) 78%, transparent 96%);
 }
 
-/* 12. Obsidian Minimal (🖤 Đen Tuyền Tối Giản) */
+/* 12. Obsidian Minimal (Đen Tuyền Tối Giản) */
 .l-weather[data-wth-eff="obsidian_minimal"] {
   --wth-c1: #38bdf8;
   --wth-c2: #818cf8;
@@ -6287,31 +6287,81 @@ body.is-resizing-ai {
   transform: translateY(calc(var(--pet-beat, 0) * -1.4px));
 }
 
-/* 2. Streaming AI: Khối Quá trình suy nghĩ & Con trỏ gõ chữ */
+/* 2. Streaming AI: Lucian UX/UI Prompt #453 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#453 */
 .ai-think-box {
   margin-bottom: 6px;
-  border-radius: 8px;
-  background: rgba(168, 85, 247, 0.1);
-  border: 1px solid rgba(192, 132, 252, 0.25);
+  border-radius: 9px;
+  background: rgba(168, 85, 247, 0.08);
+  border: 1px solid rgba(192, 132, 252, 0.22);
   overflow: hidden;
 }
 .ai-think-box summary {
-  padding: 4px 8px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #d8b4fe;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(233, 213, 255, 0.9);
   cursor: pointer;
   list-style: none;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   user-select: none;
+  transition: background-color 0.2s var(--ux-ease, ease);
+}
+.ai-think-box summary:hover {
+  background: rgba(255, 255, 255, 0.05);
 }
 .ai-think-box summary::-webkit-details-marker {
   display: none;
 }
+.ai-think-box .u453-ic {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: #c084fc;
+  display: grid;
+  place-items: center;
+  animation: u453-spin 2.4s linear infinite;
+}
+.ai-think-box.is-done .u453-ic {
+  animation: none;
+  color: rgba(216, 180, 254, 0.65);
+}
+@keyframes u453-spin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(0.8); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+.ai-think-box .u453-a {
+  color: rgba(216, 180, 254, 0.72);
+  background: linear-gradient(100deg, rgba(216, 180, 254, 0.55) 0 36%, #ffffff 50%, rgba(216, 180, 254, 0.55) 64% 100%);
+  background-size: 280% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: u453-sh 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.ai-think-box.is-done .u453-a {
+  animation: none;
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+@keyframes u453-sh {
+  to { background-position: 0 0; }
+}
+.ai-think-box .u453-cv {
+  margin-left: auto;
+  width: 12px;
+  height: 12px;
+  opacity: 0.7;
+  transition: transform 0.38s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ai-think-box[open] .u453-cv {
+  transform: rotate(90deg);
+}
 .ai-think-body {
-  padding: 4px 8px 6px;
+  padding: 5px 8px 6px;
   font-size: 10px;
   line-height: 1.4;
   color: rgba(233, 213, 255, 0.8);
@@ -7156,4 +7206,13 @@ body.is-resizing-ai {
 .dots i.on {
   background: var(--accent, #ffffff);
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent, #58c4ff) 65%, transparent);
+}
+
+.isl-svg {
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  vertical-align: -1.5px;
+  flex: none;
+  pointer-events: none;
 }

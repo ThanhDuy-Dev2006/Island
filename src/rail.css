@@ -134,6 +134,24 @@ body {
   color: var(--fg-muted);
   padding: 0 6px;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rl-svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+
+.rail-wifi-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .rail-clock {

@@ -62,11 +62,20 @@ function resolveCloseLabel() {
   return "overlay_full";
 }
 
+function clearHeavyOverlayDom() {
+  ["ovwGrid", "agGrid", "qsResults"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = "";
+  });
+  qsClipImages = [];
+}
+
 function closeOverlay() {
   invoke("close_overlay_window", { label: resolveCloseLabel() }).catch(() => {});
   try {
     curWin?.hide?.().catch?.(() => {});
   } catch (_) {}
+  setTimeout(clearHeavyOverlayDom, 180);
 }
 
 // ============================================================
@@ -91,9 +100,18 @@ const shellIconCache = new Map();
 async function loadShellIcon(path, size = 32) {
   if (!path) return null;
   const key = `${size}:${path}`;
-  if (shellIconCache.has(key)) return shellIconCache.get(key);
+  if (shellIconCache.has(key)) {
+    const cached = shellIconCache.get(key);
+    shellIconCache.delete(key);
+    shellIconCache.set(key, cached);
+    return cached;
+  }
   try {
     const b64 = await invoke("get_shell_icon", { path, size, thumb: false });
+    if (shellIconCache.size >= 200) {
+      const oldest = shellIconCache.keys().next().value;
+      if (oldest !== undefined) shellIconCache.delete(oldest);
+    }
     shellIconCache.set(key, b64 || null);
     return b64 || null;
   } catch (_) {
@@ -111,28 +129,80 @@ function updateSliderCssVal(sl) {
 }
 
 // ============================================================
+// BESPOKE CUSTOM SVG ICONS (ISLAND STYLE · ZERO EMOJI)
+// ============================================================
+const OV_ICONS = {
+  wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1.25" fill="currentColor" stroke="none"/>',
+  bluetooth: '<path d="m7 7 10 10-5 5V2l5 5L7 17" fill="currentColor" fill-opacity="0.12"/>',
+  dark_mode: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="currentColor" fill-opacity="0.16"/>',
+  focus: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/>',
+  screenshot: '<circle cx="6" cy="6" r="3" fill="currentColor" fill-opacity="0.14"/><circle cx="6" cy="18" r="3" fill="currentColor" fill-opacity="0.14"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/>',
+  screen_mirror: '<rect x="2" y="4" width="20" height="13" rx="2.5" fill="currentColor" fill-opacity="0.12"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 9.5 10.5 13 7 13"/><path d="m17 13-3.5-3.5"/>',
+  sound_flyout: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><circle cx="4" cy="12" r="2" fill="currentColor" fill-opacity="0.22"/><circle cx="12" cy="10" r="2" fill="currentColor" fill-opacity="0.22"/><circle cx="20" cy="14" r="2" fill="currentColor" fill-opacity="0.22"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2.5" fill="currentColor" fill-opacity="0.14"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.25" fill="currentColor" stroke="none"/>',
+  sleep: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="currentColor" fill-opacity="0.14"/><path d="M16 4h4l-4 4h4"/>',
+  restart: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  shutdown: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+  task_manager: '<rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" fill-opacity="0.1"/><path d="M6.5 13.5h2.5l2-5 2.5 7 2-3.5h2"/>',
+  calculator: '<rect x="4" y="2" width="16" height="20" rx="2.5" fill="currentColor" fill-opacity="0.1"/><rect x="7" y="5.5" width="10" height="3.5" rx="1"/><circle cx="8" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="17" r="1" fill="currentColor" stroke="none"/>',
+  notepad: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" fill="currentColor" fill-opacity="0.12"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+  win_settings: '<circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.16"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.05 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  ms_store: '<path d="M6 7h12l1.5 13H4.5L6 7Z" fill="currentColor" fill-opacity="0.12"/><path d="M9 7V5.5a3 3 0 0 1 6 0V7"/><path d="M9.5 11.5h5v5h-5z"/>',
+  show_desktop: '<rect x="3" y="4" width="18" height="14" rx="2.5" fill="currentColor" fill-opacity="0.12"/><path d="M3 15h18"/><path d="M18 4v11"/><path d="M7 20h10"/>',
+  notifications: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="currentColor" fill-opacity="0.14"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  open_recycle_bin: '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14" fill="currentColor" fill-opacity="0.12"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
+  vol_on: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.16"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  vol_mute: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.14"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor" fill-opacity="0.16"/><circle cx="18" cy="16" r="3" fill="currentColor" fill-opacity="0.16"/>',
+  play: '<polygon points="7 4 19 12 7 20 7 4" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>',
+  chevron_right: '<path d="m9 18 6-6-6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  eye_off: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>',
+  headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" fill="currentColor" fill-opacity="0.14"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z" fill="currentColor" fill-opacity="0.14"/>',
+  bluetooth_dev: '<rect x="6" y="3" width="12" height="18" rx="3" fill="currentColor" fill-opacity="0.12"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/>',
+  lock_sm: '<rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" fill-opacity="0.14"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  overview: '<rect x="3" y="4" width="8" height="7" rx="1.5" fill="currentColor" fill-opacity="0.14"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5" fill="currentColor" fill-opacity="0.14"/>',
+  app_grid: '<rect x="3" y="3" width="4.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.18"/><rect x="9.75" y="3" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="3" width="4.5" height="4.5" rx="1"/><rect x="3" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.18"/><rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="3" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.18"/>',
+  downloads: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="currentColor" fill-opacity="0.14"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" fill="currentColor" fill-opacity="0.12"/><path d="M14 2v6h6"/>',
+  app_fallback: '<rect x="3" y="3" width="18" height="18" rx="4" fill="currentColor" fill-opacity="0.14"/><path d="m9 12 2 2 4-4"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" fill="currentColor" fill-opacity="0.14"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1" fill="currentColor" fill-opacity="0.18"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  info: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/>',
+  minimize: '<line x1="5" y1="12" x2="19" y2="12"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>'
+};
+
+function ovIcon(name, cls = "ov-svg") {
+  const body = OV_ICONS[name] || OV_ICONS.info;
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+// ============================================================
 // 1. QUICK PANEL (CONTROL CENTER)
 // ============================================================
 const DEFAULT_CC_TILES = [
-  { id: "wifi", label: "Wi-Fi", icon: "📶", kind: "picker" },
-  { id: "bluetooth", label: "Bluetooth", icon: "🎧", kind: "picker" },
-  { id: "dark_mode", label: "Chế độ tối", icon: "🌙", kind: "toggle" },
-  { id: "focus", label: "Tập trung", icon: "🍅", kind: "toggle" },
-  { id: "screenshot", label: "Chụp màn", icon: "✂️", action: "screenshot" },
-  { id: "screen_mirror", label: "Truyền màn", icon: "🖥️", action: "screen_mirror" },
-  { id: "sound_flyout", label: "Âm thanh", icon: "🎛️", action: "sound_flyout" },
-  { id: "lock", label: "Khóa máy", icon: "🔒", action: "lock" },
-  { id: "sleep", label: "Ngủ", icon: "💤", action: "sleep" },
-  { id: "restart", label: "Khởi động", icon: "🔄", action: "restart", confirm: true },
-  { id: "shutdown", label: "Tắt máy", icon: "⏻", action: "shutdown", confirm: true },
-  { id: "task_manager", label: "Task Mgr", icon: "📊", action: "task_manager" },
-  { id: "calculator", label: "Máy tính", icon: "🧮", action: "calculator" },
-  { id: "notepad", label: "Notepad", icon: "📝", action: "notepad" },
-  { id: "win_settings", label: "Win Settings", icon: "⚙️", action: "win_settings" },
-  { id: "ms_store", label: "MS Store", icon: "🛍️", action: "ms_store" },
-  { id: "show_desktop", label: "Hiện Desktop", icon: "🗔", action: "show_desktop" },
-  { id: "notifications", label: "Thông báo", icon: "🔔", action: "notifications" },
-  { id: "open_recycle_bin", label: "Thùng rác", icon: "🗑️", action: "open_recycle_bin" }
+  { id: "wifi", label: "Wi-Fi", group: "hero", kind: "picker" },
+  { id: "bluetooth", label: "Bluetooth", group: "hero", kind: "picker" },
+  { id: "dark_mode", label: "Chế độ tối", group: "hero", kind: "toggle" },
+  { id: "focus", label: "Tập trung", group: "hero", kind: "toggle" },
+  { id: "screenshot", label: "Chụp màn", group: "utilities", action: "screenshot" },
+  { id: "screen_mirror", label: "Truyền màn", group: "utilities", action: "screen_mirror" },
+  { id: "sound_flyout", label: "Âm thanh", group: "utilities", action: "sound_flyout" },
+  { id: "task_manager", label: "Task Mgr", group: "utilities", action: "task_manager" },
+  { id: "calculator", label: "Máy tính", group: "utilities", action: "calculator" },
+  { id: "notepad", label: "Notepad", group: "utilities", action: "notepad" },
+  { id: "win_settings", label: "Win Settings", group: "utilities", action: "win_settings" },
+  { id: "ms_store", label: "MS Store", group: "utilities", action: "ms_store" },
+  { id: "show_desktop", label: "Hiện Desktop", group: "utilities", action: "show_desktop" },
+  { id: "notifications", label: "Thông báo", group: "utilities", action: "notifications" },
+  { id: "open_recycle_bin", label: "Thùng rác", group: "utilities", action: "open_recycle_bin" },
+  { id: "lock", label: "Khóa máy", group: "power", action: "lock" },
+  { id: "sleep", label: "Ngủ", group: "power", action: "sleep" },
+  { id: "restart", label: "Khởi động", group: "power", action: "restart", confirm: true, danger: true },
+  { id: "shutdown", label: "Tắt máy", group: "power", action: "shutdown", confirm: true, danger: true }
 ];
 
 let ccHiddenIds = new Set();
@@ -172,13 +242,15 @@ function updateQpClock() {
 
 function renderQpTiles(hw = null) {
   const grid = document.getElementById("qpTilesGrid");
+  const editBar = document.getElementById("qpEditBar");
+  if (editBar) editBar.hidden = !ccEditing;
   if (!grid) return;
   grid.innerHTML = "";
-  const list = ccEditing
+  const visibleList = ccEditing
     ? DEFAULT_CC_TILES
     : DEFAULT_CC_TILES.filter((t) => !ccHiddenIds.has(t.id));
 
-  list.forEach((tile) => {
+  const createTileBtn = (tile) => {
     const btn = document.createElement("button");
     btn.type = "button";
     const isHidden = ccHiddenIds.has(tile.id);
@@ -197,15 +269,45 @@ function renderQpTiles(hw = null) {
       isOn = qpFocusOn;
       sub = qpFocusOn ? "Đang bật" : "Tắt";
     }
-    btn.className = "qp-tile" + (isOn ? " on" : "") + (ccEditing && isHidden ? " editing-hidden" : "");
-    btn.innerHTML = `
-      <span class="qp-tile-ico">${tile.icon}</span>
-      <span class="qp-tile-lbl">${escapeHtml(tile.label)}</span>
-      ${sub ? `<span class="qp-tile-sub">${escapeHtml(sub)}</span>` : ""}
-    `;
+
+    const isConfirming = tile.confirm && qpPendingConfirm === tile.id;
+    const grp = tile.group || "utilities";
+    btn.className = [
+      "qp-tile",
+      grp === "utilities" ? "util" : grp,
+      isOn ? "on" : "",
+      tile.danger ? "danger" : "",
+      isConfirming ? "confirming" : "",
+      ccEditing ? "editing" : "",
+      ccEditing && isHidden ? "editing-hidden" : ""
+    ].filter(Boolean).join(" ");
+
+    const icoHtml = `<span class="qp-tile-badge">${ovIcon(tile.id, grp === "power" ? "ov-svg-sm" : "ov-svg")}</span>`;
+    const editBadge = ccEditing
+      ? `<span class="qp-tile-edit-dot">${ovIcon(isHidden ? "eye_off" : "check", "ov-svg-sm")}</span>`
+      : "";
+
+    if (grp === "hero") {
+      btn.innerHTML = `
+        ${icoHtml}
+        <span class="qp-tile-txt">
+          <span class="qp-tile-lbl">${escapeHtml(tile.label)}</span>
+          ${sub ? `<span class="qp-tile-sub">${escapeHtml(sub)}</span>` : ""}
+        </span>
+        ${tile.kind === "picker" ? `<span class="qp-tile-chev">${ovIcon("chevron_right", "ov-svg-sm")}</span>` : ""}
+        ${editBadge}
+      `;
+    } else {
+      btn.innerHTML = `
+        ${icoHtml}
+        <span class="qp-tile-lbl">${escapeHtml(isConfirming ? "Xác nhận?" : tile.label)}</span>
+        ${editBadge}
+      `;
+    }
+
     btn.title = ccEditing
       ? (isHidden ? "Bấm để hiện lại ô này" : "Bấm để ẩn ô này")
-      : (tile.confirm && qpPendingConfirm === tile.id ? "Bấm lần nữa để xác nhận!" : tile.label);
+      : (isConfirming ? "Bấm lần nữa để xác nhận!" : tile.label);
 
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
@@ -236,15 +338,42 @@ function renderQpTiles(hw = null) {
       }
       if (tile.confirm && qpPendingConfirm !== tile.id) {
         qpPendingConfirm = tile.id;
+        renderQpTiles(hw);
         showToast(`Bấm lần nữa để ${tile.label.toLowerCase()}`);
-        setTimeout(() => { if (qpPendingConfirm === tile.id) qpPendingConfirm = ""; }, 3000);
+        setTimeout(() => {
+          if (qpPendingConfirm === tile.id) {
+            qpPendingConfirm = "";
+            renderQpTiles(hw);
+          }
+        }, 3000);
         return;
       }
       qpPendingConfirm = "";
       await invoke("run_system_action", { action: tile.action }).catch(() => {});
       closeOverlay();
     });
-    grid.appendChild(btn);
+    return btn;
+  };
+
+  const groups = [
+    { key: "hero", cls: "qp-hero-grid", label: "" },
+    { key: "utilities", cls: "qp-util-grid", label: "Tiện ích & Ứng dụng" },
+    { key: "power", cls: "qp-power-grid", label: "Nguồn & Phiên" }
+  ];
+
+  groups.forEach((g) => {
+    const items = visibleList.filter((t) => (t.group || "utilities") === g.key);
+    if (items.length === 0) return;
+    if (g.label) {
+      const lbl = document.createElement("div");
+      lbl.className = "qp-sec-lbl";
+      lbl.textContent = g.label;
+      grid.appendChild(lbl);
+    }
+    const box = document.createElement("div");
+    box.className = g.cls;
+    items.forEach((tile) => box.appendChild(createTileBtn(tile)));
+    grid.appendChild(box);
   });
 }
 
@@ -279,8 +408,8 @@ async function renderNetPicker(rescan = false) {
       const row = document.createElement("div");
       row.className = "qp-pick-row" + (n.connected ? " connected" : "");
       row.innerHTML = `
-        <span>${n.connected ? "✓ " : ""}${escapeHtml(n.ssid || "(Ẩn)")}</span>
-        <span>${n.secured ? "🔒 " : ""}${n.signal}%</span>
+        <span style="display:inline-flex;align-items:center;gap:6px">${n.connected ? ovIcon("check", "ov-svg-sm") : ""}${escapeHtml(n.ssid || "(Ẩn)")}</span>
+        <span style="display:inline-flex;align-items:center;gap:5px">${n.secured ? ovIcon("lock_sm", "ov-svg-sm") : ""}${n.signal}%</span>
       `;
       row.addEventListener("click", async () => {
         if (!n.connected) {
@@ -303,9 +432,9 @@ async function renderNetPicker(rescan = false) {
     devs.forEach((d) => {
       const row = document.createElement("div");
       row.className = "qp-pick-row" + (d.connected ? " connected" : "");
-      const ico = d.audio ? "🎧" : "📡";
+      const ico = ovIcon(d.audio ? "headphones" : "bluetooth_dev", "ov-svg-sm");
       row.innerHTML = `
-        <span>${ico} ${escapeHtml(d.name)}</span>
+        <span style="display:inline-flex;align-items:center;gap:6px">${ico} ${escapeHtml(d.name)}</span>
         <span>${d.connected ? "Đã kết nối" : (d.audio ? "Kết nối" : "Đã ghép")}</span>
       `;
       row.addEventListener("click", async () => {
@@ -382,7 +511,10 @@ async function refreshQuickPanel() {
       updateSliderCssVal(slV);
     }
     if (valV) valV.textContent = qpVolMuted ? "Tắt" : `${hw.volume_pct ?? 50}%`;
-    if (muteBtn) muteBtn.textContent = qpVolMuted ? "🔇" : "🔊";
+    if (muteBtn) {
+      muteBtn.innerHTML = ovIcon(qpVolMuted ? "vol_mute" : "vol_on");
+      muteBtn.classList.toggle("muted", qpVolMuted);
+    }
     if (hw.audio_output_name) {
       const devLbl = document.getElementById("qpAudioDevName");
       if (devLbl) devLbl.textContent = hw.audio_output_name;
@@ -402,18 +534,18 @@ function updateQpMediaUI(media) {
   if (!media || !media.has_session) {
     if (titleEl) titleEl.textContent = "Chưa có nhạc đang phát";
     if (artEl) artEl.textContent = "Windows Media";
-    if (coverEl) coverEl.innerHTML = "🎵";
-    if (playBtn) playBtn.textContent = "▶";
+    if (coverEl) coverEl.innerHTML = ovIcon("music");
+    if (playBtn) playBtn.innerHTML = ovIcon("play");
     return;
   }
   qpLastSongKey = `${media.title}|${media.artist}`;
   if (titleEl) titleEl.textContent = media.title || "Không rõ bài hát";
   if (artEl) artEl.textContent = media.artist || media.source_app || "Hệ thống";
-  if (playBtn) playBtn.textContent = media.playing ? "⏸" : "▶";
+  if (playBtn) playBtn.innerHTML = ovIcon(media.playing ? "pause" : "play");
   if (coverEl) {
     coverEl.innerHTML = media.thumbnail_b64
       ? `<img src="${media.thumbnail_b64}" alt="" />`
-      : "🎵";
+      : ovIcon("music");
   }
 }
 
@@ -426,6 +558,12 @@ document.getElementById("btnQpEdit")?.addEventListener("click", (e) => {
   ccEditing = !ccEditing;
   e.currentTarget.classList.toggle("active", ccEditing);
   renderQpTiles();
+});
+document.getElementById("btnQpResetLayout")?.addEventListener("click", async () => {
+  ccHiddenIds.clear();
+  await saveCcLayout();
+  renderQpTiles();
+  showToast("Đã khôi phục bố cục mặc định");
 });
 document.getElementById("qpAudioDevName")?.addEventListener("click", () => {
   qpAudioOutputsOpen = !qpAudioOutputsOpen;
@@ -474,7 +612,11 @@ document.getElementById("slQpVol")?.addEventListener("input", (e) => {
 document.getElementById("btnQpMute")?.addEventListener("click", async () => {
   qpVolMuted = !qpVolMuted;
   await invoke("set_system_volume", { levelPct: null, mute: qpVolMuted }).catch(() => {});
-  document.getElementById("btnQpMute").textContent = qpVolMuted ? "🔇" : "🔊";
+  const muteBtn = document.getElementById("btnQpMute");
+  if (muteBtn) {
+    muteBtn.innerHTML = ovIcon(qpVolMuted ? "vol_mute" : "vol_on");
+    muteBtn.classList.toggle("muted", qpVolMuted);
+  }
 });
 
 document.getElementById("btnQpMediaPrev")?.addEventListener("click", () => {
@@ -491,18 +633,18 @@ document.getElementById("btnQpMediaNext")?.addEventListener("click", () => {
 // 2. QUICK SEARCH (SPOTLIGHT + MATH + CLIPBOARD)
 // ============================================================
 const SEARCH_ACTIONS = [
-  { id: "open_settings", title: "Mở Cài đặt Island", sub: "Cấu hình Island, Deck, Rail, Widgets & AI", icon: "⚙️", kind: "internal" },
-  { id: "toggle_overview", title: "Tổng quan cửa sổ (Overview)", sub: "Chuyển Virtual Desktop & xem mọi cửa sổ đang mở", icon: "🪟", kind: "overlay", target: "overview" },
-  { id: "toggle_app_grid", title: "Lưới ứng dụng (App Grid)", sub: "Duyệt toàn bộ ứng dụng theo danh mục", icon: "📱", kind: "overlay", target: "app_grid" },
-  { id: "toggle_quick_panel", title: "Bảng điều khiển nhanh", sub: "Wi-Fi, Bluetooth, Độ sáng, Âm lượng & Nguồn", icon: "🎚️", kind: "overlay", target: "quick_panel" },
-  { id: "screenshot", title: "Chụp ảnh màn hình (Snipping Tool)", sub: "Chụp vùng hoặc toàn màn hình", icon: "✂️", kind: "sys", action: "screenshot" },
-  { id: "lock", title: "Khóa màn hình (Lock)", sub: "Khóa phiên Windows ngay lập tức", icon: "🔒", kind: "sys", action: "lock" },
-  { id: "sleep", title: "Đưa máy vào chế độ Ngủ (Sleep)", sub: "Tạm nghỉ tiết kiệm điện", icon: "💤", kind: "sys", action: "sleep" },
-  { id: "show_desktop", title: "Thu nhỏ mọi cửa sổ (Show Desktop)", sub: "Xem nhanh màn hình nền Desktop", icon: "🗔", kind: "sys", action: "show_desktop" },
-  { id: "task_manager", title: "Trình quản lý tác vụ (Task Manager)", sub: "Xem CPU, RAM và các tiến trình", icon: "📊", kind: "sys", action: "task_manager" },
-  { id: "win_settings", title: "Windows Settings", sub: "Mở cài đặt hệ thống Windows", icon: "🛠️", kind: "sys", action: "win_settings" },
-  { id: "open_downloads", title: "Mở thư mục Downloads", sub: "Truy cập nhanh các tệp mới tải về", icon: "📥", kind: "sys", action: "open_downloads" },
-  { id: "open_recycle_bin", title: "Mở Thùng rác (Recycle Bin)", sub: "Kiểm tra hoặc dọn tệp đã xóa", icon: "🗑️", kind: "sys", action: "open_recycle_bin" }
+  { id: "open_settings", title: "Mở Cài đặt Island", sub: "Cấu hình Island, Deck, Rail, Widgets & AI", iconKey: "win_settings", kind: "internal" },
+  { id: "toggle_overview", title: "Tổng quan cửa sổ (Overview)", sub: "Chuyển Virtual Desktop & xem mọi cửa sổ đang mở", iconKey: "overview", kind: "overlay", target: "overview" },
+  { id: "toggle_app_grid", title: "Lưới ứng dụng (App Grid)", sub: "Duyệt toàn bộ ứng dụng theo danh mục", iconKey: "app_grid", kind: "overlay", target: "app_grid" },
+  { id: "toggle_quick_panel", title: "Bảng điều khiển nhanh", sub: "Wi-Fi, Bluetooth, Độ sáng, Âm lượng & Nguồn", iconKey: "sound_flyout", kind: "overlay", target: "quick_panel" },
+  { id: "screenshot", title: "Chụp ảnh màn hình (Snipping Tool)", sub: "Chụp vùng hoặc toàn màn hình", iconKey: "screenshot", kind: "sys", action: "screenshot" },
+  { id: "lock", title: "Khóa màn hình (Lock)", sub: "Khóa phiên Windows ngay lập tức", iconKey: "lock", kind: "sys", action: "lock" },
+  { id: "sleep", title: "Đưa máy vào chế độ Ngủ (Sleep)", sub: "Tạm nghỉ tiết kiệm điện", iconKey: "sleep", kind: "sys", action: "sleep" },
+  { id: "show_desktop", title: "Thu nhỏ mọi cửa sổ (Show Desktop)", sub: "Xem nhanh màn hình nền Desktop", iconKey: "show_desktop", kind: "sys", action: "show_desktop" },
+  { id: "task_manager", title: "Trình quản lý tác vụ (Task Manager)", sub: "Xem CPU, RAM và các tiến trình", iconKey: "task_manager", kind: "sys", action: "task_manager" },
+  { id: "win_settings", title: "Windows Settings", sub: "Mở cài đặt hệ thống Windows", iconKey: "win_settings", kind: "sys", action: "win_settings" },
+  { id: "open_downloads", title: "Mở thư mục Downloads", sub: "Truy cập nhanh các tệp mới tải về", iconKey: "downloads", kind: "sys", action: "open_downloads" },
+  { id: "open_recycle_bin", title: "Mở Thùng rác (Recycle Bin)", sub: "Kiểm tra hoặc dọn tệp đã xóa", iconKey: "open_recycle_bin", kind: "sys", action: "open_recycle_bin" }
 ];
 
 let qsTab = "apps";
@@ -654,7 +796,7 @@ function renderQuickSearch() {
       type: "clip_img",
       id: img.id,
       title: `Ảnh Clipboard (${img.w}×${img.h})`,
-      sub: img.pinned ? "★ Đã ghim · Bấm để sao chép ảnh" : "Bấm để sao chép lại vào Clipboard",
+      sub: img.pinned ? "Đã ghim · Bấm để sao chép ảnh" : "Bấm để sao chép lại vào Clipboard",
       pinned: !!img.pinned,
       thumb: img.thumb_b64
     }));
@@ -664,7 +806,7 @@ function renderQuickSearch() {
         type: "clip_text",
         text: String(it.text || ""),
         title: String(it.text || "").replace(/\s+/g, " ").trim().slice(0, 90),
-        sub: `${it.pinned ? "📌 Đã ghim · " : ""}${it.time || ""} · ${String(it.text || "").length} ký tự`,
+        sub: `${it.pinned ? "Đã ghim · " : ""}${it.time || ""} · ${String(it.text || "").length} ký tự`,
         pinned: !!it.pinned,
         color: parseColorCss(it.text)
       }));
@@ -684,31 +826,31 @@ function renderQuickSearch() {
   items.forEach((item, idx) => {
     const row = document.createElement("div");
     row.className = "qs-row" + (idx === qsSelectedIdx ? " selected" : "");
-    let icoHtml = "📄";
-    if (item.type === "app") icoHtml = "🚀";
-    else if (item.type === "file") icoHtml = item.isDir ? "📁" : "📄";
-    else if (item.type === "action") icoHtml = item.icon || "⚡";
+    let icoHtml = ovIcon("file");
+    if (item.type === "app") icoHtml = ovIcon("app_fallback");
+    else if (item.type === "file") icoHtml = ovIcon(item.isDir ? "folder" : "file");
+    else if (item.type === "action") icoHtml = ovIcon(item.iconKey || "info");
     else if (item.type === "clip_img") icoHtml = `<img src="${item.thumb}" alt="" />`;
     else if (item.type === "clip_text") {
-      icoHtml = item.color ? `<span class="qs-swatch" style="background:${escapeHtml(item.color)}"></span>` : (item.pinned ? "📌" : "📋");
+      icoHtml = item.color ? `<span class="qs-swatch" style="background:${escapeHtml(item.color)}"></span>` : ovIcon(item.pinned ? "pin" : "clipboard");
     }
 
     let actsHtml = "";
     if (item.type === "app" || item.type === "file") {
       actsHtml = `
-        ${item.type === "file" ? '<button type="button" class="ov-chip-btn js-reveal" title="Mở thư mục chứa">📂</button>' : ""}
-        <button type="button" class="ov-chip-btn js-props" title="Thuộc tính (Properties)">ℹ️</button>
+        ${item.type === "file" ? `<button type="button" class="ov-chip-btn js-reveal" title="Mở thư mục chứa" aria-label="Mở thư mục chứa">${ovIcon("folder", "ov-svg-sm")}</button>` : ""}
+        <button type="button" class="ov-chip-btn js-props" title="Thuộc tính (Properties)" aria-label="Thuộc tính">${ovIcon("info", "ov-svg-sm")}</button>
       `;
     } else if (item.type === "clip_img") {
       actsHtml = `
         <button type="button" class="ov-chip-btn js-pin">${item.pinned ? "Bỏ ghim" : "Ghim"}</button>
-        <button type="button" class="ov-chip-btn js-del">×</button>
+        <button type="button" class="ov-chip-btn js-del" aria-label="Xóa">${ovIcon("close", "ov-svg-sm")}</button>
       `;
     } else if (item.type === "clip_text") {
       actsHtml = `
         <button type="button" class="ov-chip-btn js-qr">QR</button>
         <button type="button" class="ov-chip-btn js-pin">${item.pinned ? "Bỏ ghim" : "Ghim"}</button>
-        <button type="button" class="ov-chip-btn js-del">×</button>
+        <button type="button" class="ov-chip-btn js-del" aria-label="Xóa">${ovIcon("close", "ov-svg-sm")}</button>
       `;
     }
 
@@ -901,7 +1043,7 @@ async function renderAppGrid() {
     card.type = "button";
     card.className = "ag-card";
     card.innerHTML = `
-      <div class="ag-card-ico">🚀</div>
+      <div class="ag-card-ico">${ovIcon("app_fallback")}</div>
       <div class="ag-card-name">${escapeHtml(a.name)}</div>
     `;
     const slot = card.querySelector(".ag-card-ico");
@@ -960,8 +1102,8 @@ async function renderOverview() {
     card.innerHTML = `
       <div class="ovw-win-top">
         <span class="ovw-win-app">${escapeHtml(w.app_name || "Cửa sổ")}</span>
-        <button type="button" class="ov-icon-btn js-min" title="Thu nhỏ">—</button>
-        <button type="button" class="ov-icon-btn js-close" title="Đóng cửa sổ">✕</button>
+        <button type="button" class="ov-icon-btn js-min" title="Thu nhỏ" aria-label="Thu nhỏ">${ovIcon("minimize", "ov-svg-sm")}</button>
+        <button type="button" class="ov-icon-btn js-close" title="Đóng cửa sổ" aria-label="Đóng cửa sổ">${ovIcon("close", "ov-svg-sm")}</button>
       </div>
       <div class="ovw-win-thumb">Đang tải...</div>
       <div class="ovw-win-title">${escapeHtml(w.title || "")}</div>
@@ -1113,7 +1255,10 @@ listen("island-hw", (e) => {
     updateSliderCssVal(slV);
   }
   if (valV) valV.textContent = qpVolMuted ? "Tắt" : `${hw.volume_pct ?? 50}%`;
-  if (muteBtn) muteBtn.textContent = qpVolMuted ? "🔇" : "🔊";
+  if (muteBtn) {
+    muteBtn.innerHTML = ovIcon(qpVolMuted ? "vol_mute" : "vol_on");
+    muteBtn.classList.toggle("muted", qpVolMuted);
+  }
 }).catch(() => {});
 
 listen("island-brightness", (e) => {

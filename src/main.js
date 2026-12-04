@@ -298,15 +298,88 @@ let googleTasksStatus = {
   connected: false,
   email: "",
   last_sync: "",
-  has_default_creds: true,
+  has_default_creds: false,
   client_id: ""
 };
 let isGoogleTasksSyncing = false;
 let googleSyncDebounceTimer = null;
 let isSavingTodoFromMain = false;
 
+const UX_ICONS = {
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  spark: '<path d="M12 3c.7 4.4 4.1 7.8 8.5 8.5-4.4.7-7.8 4.1-8.5 8.5-.7-4.4-4.1-7.8-8.5-8.5 4.4-.7 7.8-4.1 8.5-8.5z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+  calendar: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  headset: '<path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/>',
+  bolt: '<path d="M13 2 5 13h6l-1 9 8-11h-6z"/>',
+  battery: '<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M21 10v4"/>',
+  batteryLow: '<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M21 10v4M6 10v4"/>',
+  coffee: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/>',
+  water: '<path d="M12 3s6 6.5 6 11a6 6 0 1 1-12 0c0-4.5 6-11 6-11z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  cloudSun: '<path d="M12 3v1.5M5.6 5.6l1.1 1.1M18.4 5.6l-1.1 1.1M10 9.5a3.5 3.5 0 0 1 6.2 2A3.5 3.5 0 0 1 17 18H8.5a3.5 3.5 0 0 1-.3-7"/>',
+  cloud: '<path d="M17.5 19H7a4.5 4.5 0 0 1-.4-9A5.5 5.5 0 0 1 17.4 8.5 4 4 0 0 1 17.5 19z"/>',
+  fog: '<path d="M4 10h16M3 14h18M5 18h14"/>',
+  rain: '<path d="M17.5 15H7a4 4 0 0 1-.4-8A5 5 0 0 1 16.4 6 3.5 3.5 0 0 1 17.5 15z"/><path d="m9 18-1.2 3M13 18l-1.2 3M17 18l-1.2 3"/>',
+  storm: '<path d="M17.5 14H7a4 4 0 0 1-.4-8A5 5 0 0 1 16.4 5 3.5 3.5 0 0 1 17.5 14z"/><path d="m13 14-2.5 4h3L11.5 22"/>',
+  snow: '<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>',
+  moon: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
+  pin: '<path d="M12 21s-6-5.2-6-10.5a6 6 0 1 1 12 0C18 15.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
+  sync: '<path d="M21 12a9 9 0 0 1-15.4 6.4M3 12a9 9 0 0 1 15.4-6.4"/><path d="M21 3v5h-5M3 21v-5h5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  cam: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>',
+  check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>',
+  usb: '<path d="M12 2v16M8 6l4-4 4 4M6 12v2a4 4 0 0 0 4 4h2M18 10v3a4 4 0 0 1-4 4h-2"/>',
+  eject: '<polygon points="12 5 5 14 19 14"/><rect x="5" y="17" width="14" height="2.5" rx="1"/>',
+  wifi: '<path d="M5 12.5a11 11 0 0 1 14 0M8.5 16a6 6 0 0 1 7 0M12 19.5v.5"/>',
+  wifiOff: '<path d="M2 2l20 20M8.5 16a6 6 0 0 1 7 0M12 19.5v.5"/>',
+  kb: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h2M10 10h2M14 10h2M17 10h1M7 14h10"/>',
+  volMute: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="m16 9 5 6M21 9l-5 6"/>',
+  volLow: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+  volHigh: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14"/>',
+  palette: '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c1 0 1.7-.7 1.7-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/>',
+  clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  send: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18.5h4"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  gamepad: '<rect x="2" y="7" width="20" height="10" rx="4"/><path d="M6 12h4M8 10v4M15 11h.1M18 13h.1"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>',
+  video: '<rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/>',
+  box: '<path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M10 12h4"/>',
+  pinTag: '<path d="M16 3l5 5-7 7-4 1-3 3-2-2 3-3 1-4 7-7z"/>',
+  star: '<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/>',
+  heart: '<path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6.8 5.5 5.5 0 0 1 21.5 12c-2.5 4.5-9.5 9-9.5 9z"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
+  moonNew: '<circle cx="12" cy="12" r="8"/>',
+  moonWax: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" fill-opacity="0.28"/>',
+  moonFull: '<circle cx="12" cy="12" r="8" fill="currentColor" fill-opacity="0.32"/>',
+  moonWan: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" fill-opacity="0.28"/>'
+};
+
+function uxIcon(name, size = 13) {
+  const path = UX_ICONS[name] || UX_ICONS.bell;
+  return `<span class="ux-ico" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+}
+
+function setHudIcon(key) {
+  const el = document.getElementById("hudIconText");
+  if (!el) return;
+  el.innerHTML = uxIcon(UX_ICONS[key] ? key : "bell", 13);
+}
+
+function renderNotifIcon(iconKey, size = 13) {
+  return uxIcon(UX_ICONS[iconKey] ? iconKey : "bell", size);
+}
+
 let notifList = [
-  { icon: "✨", title: "Chào mừng đến với Island 1.2.0", sub: "Tai thỏ thông minh đã sẵn sàng đồng hành cùng bạn", time: "Hôm nay" }
+  { icon: "spark", title: "Chào mừng đến với Island 1.2.1", sub: "Tai thỏ thông minh đã sẵn sàng đồng hành cùng bạn", time: "Hôm nay" }
 ];
 let unreadNotifCount = 0;
 
@@ -328,19 +401,19 @@ let weatherData = {
   wmoCode: 1,
   isDay: 1,
   hourly: [
-    { label: "Bây giờ", icon: "⛅", tempC: 28, rainPct: 12, uv: 5 },
-    { label: "+2g", icon: "⛅", tempC: 29, rainPct: 18, uv: 6 },
-    { label: "+4g", icon: "☀️", tempC: 31, rainPct: 10, uv: 7 },
-    { label: "+6g", icon: "⛅", tempC: 29, rainPct: 25, uv: 4 },
-    { label: "+8g", icon: "🌤️", tempC: 27, rainPct: 30, uv: 1 },
-    { label: "+10g", icon: "🌙", tempC: 25, rainPct: 15, uv: 0 }
+    { label: "Bây giờ", icon: "cloudSun", tempC: 28, rainPct: 12, uv: 5 },
+    { label: "+2g", icon: "cloudSun", tempC: 29, rainPct: 18, uv: 6 },
+    { label: "+4g", icon: "sun", tempC: 31, rainPct: 10, uv: 7 },
+    { label: "+6g", icon: "cloudSun", tempC: 29, rainPct: 25, uv: 4 },
+    { label: "+8g", icon: "cloudSun", tempC: 27, rainPct: 30, uv: 1 },
+    { label: "+10g", icon: "moon", tempC: 25, rainPct: 15, uv: 0 }
   ],
   daily: [
-    { label: "Hôm nay", icon: "⛅", tempC: 31, lowC: 24, rainPct: 20 },
-    { label: "Ngày mai", icon: "☀️", tempC: 32, lowC: 25, rainPct: 10 },
-    { label: "Kia", icon: "🌦️", tempC: 29, lowC: 23, rainPct: 65 },
-    { label: "+3 ngày", icon: "⛅", tempC: 30, lowC: 24, rainPct: 25 },
-    { label: "+4 ngày", icon: "☀️", tempC: 31, lowC: 25, rainPct: 15 }
+    { label: "Hôm nay", icon: "cloudSun", tempC: 31, lowC: 24, rainPct: 20 },
+    { label: "Ngày mai", icon: "sun", tempC: 32, lowC: 25, rainPct: 10 },
+    { label: "Kia", icon: "rain", tempC: 29, lowC: 23, rainPct: 65 },
+    { label: "+3 ngày", icon: "cloudSun", tempC: 30, lowC: 24, rainPct: 25 },
+    { label: "+4 ngày", icon: "sun", tempC: 31, lowC: 25, rainPct: 15 }
   ],
   updatedAt: 0,
   loading: false
@@ -380,25 +453,25 @@ const WIDGET_TYPES = [
 ];
 
 const WORLD_CITIES = {
-  "Hà Nội": { tz: "Asia/Ho_Chi_Minh", label: "🇻🇳 Hà Nội (VN)" },
-  "TP.HCM": { tz: "Asia/Ho_Chi_Minh", label: "🇻🇳 TP.HCM (VN)" },
-  "Đà Nẵng": { tz: "Asia/Ho_Chi_Minh", label: "🇻🇳 Đà Nẵng (VN)" },
-  "Tokyo": { tz: "Asia/Tokyo", label: "🇯🇵 Tokyo" },
-  "Seoul": { tz: "Asia/Seoul", label: "🇰🇷 Seoul" },
-  "Singapore": { tz: "Asia/Singapore", label: "🇸🇬 Singapore" },
-  "London": { tz: "Europe/London", label: "🇬🇧 London" },
-  "Paris": { tz: "Europe/Paris", label: "🇫🇷 Paris" },
-  "New York": { tz: "America/New_York", label: "🇺🇸 New York" },
-  "Sydney": { tz: "Australia/Sydney", label: "🇦🇺 Sydney" },
-  "Mecca": { tz: "Asia/Riyadh", label: "🇸🇦 Mecca" }
+  "Hà Nội": { tz: "Asia/Ho_Chi_Minh", label: "Hà Nội (VN)" },
+  "TP.HCM": { tz: "Asia/Ho_Chi_Minh", label: "TP.HCM (VN)" },
+  "Đà Nẵng": { tz: "Asia/Ho_Chi_Minh", label: "Đà Nẵng (VN)" },
+  "Tokyo": { tz: "Asia/Tokyo", label: "Tokyo" },
+  "Seoul": { tz: "Asia/Seoul", label: "Seoul" },
+  "Singapore": { tz: "Asia/Singapore", label: "Singapore" },
+  "London": { tz: "Europe/London", label: "London" },
+  "Paris": { tz: "Europe/Paris", label: "Paris" },
+  "New York": { tz: "America/New_York", label: "New York" },
+  "Sydney": { tz: "Australia/Sydney", label: "Sydney" },
+  "Mecca": { tz: "Asia/Riyadh", label: "Mecca" }
 };
 
 const COUNTDOWN_EVENTS = {
-  new_year: { name: "Tết Dương Lịch", icon: "🎆", month: 1, day: 1 },
-  tet_am: { name: "Tết Nguyên Đán", icon: "🧧", month: 2, day: 17 },
-  valentine: { name: "Lễ Tình Nhân 14/2", icon: "💖", month: 2, day: 14 },
-  quoc_khanh: { name: "Quốc Khánh 2/9", icon: "🇻🇳", month: 9, day: 2 },
-  christmas: { name: "Giáng Sinh 25/12", icon: "🎄", month: 12, day: 25 }
+  new_year: { name: "Tết Dương Lịch", icon: "spark", month: 1, day: 1 },
+  tet_am: { name: "Tết Nguyên Đán", icon: "calendar", month: 2, day: 17 },
+  valentine: { name: "Lễ Tình Nhân 14/2", icon: "heart", month: 2, day: 14 },
+  quoc_khanh: { name: "Quốc Khánh 2/9", icon: "star", month: 9, day: 2 },
+  christmas: { name: "Giáng Sinh 25/12", icon: "snow", month: 12, day: 25 }
 };
 
 const PRAYER_CITY_OFFSETS = {
@@ -416,7 +489,7 @@ function getEffectiveScale() {
     return 1.15;
   }
   const n = parseFloat(settings.scale);
-  return !isNaN(n) && n > 0 ? n : 1.15;
+  return !isNaN(n) && n > 0 ? Math.max(0.55, Math.min(1.6, n)) : 1.15;
 }
 
 const mn = document.getElementById("mn");
@@ -439,93 +512,93 @@ const PET_PROFILES = {
   aura: {
     name: "Mắt Tinh Linh Island",
     avatar: "pet-aura.svg",
-    idleEmotes: ["✦", "✨", "♡"],
-    loveEmote: "✨",
-    phrases: ["Đôi mắt tinh linh luôn dõi theo bạn ✨", "Cực quang xanh tím lung linh~ ✦", "Chúc bạn một ngày tràn đầy năng lượng! 💙"]
+    idleEmotes: ["spark", "dot"],
+    loveEmote: "heart",
+    phrases: ["Đôi mắt tinh linh luôn dõi theo bạn", "Cực quang xanh tím lung linh~", "Chúc bạn một ngày tràn đầy năng lượng!"]
   },
   bot: {
     name: "Robot Cyber",
     avatar: "robot-avatar-dark.svg",
-    idleEmotes: ["⚡", "✦", "🤖"],
-    loveEmote: "⚡",
-    phrases: ["Bíp bíp! Đầy năng lượng ⚡", "Hệ thống vui vẻ 100%! 🤖", "Thích được xoa đầu quá~ ✦"]
+    idleEmotes: ["bolt", "spark"],
+    loveEmote: "bolt",
+    phrases: ["Bíp bíp! Đầy năng lượng", "Hệ thống vui vẻ 100%!", "Thích được xoa đầu quá~"]
   },
   island: {
     name: "Tinh Linh Island",
     avatar: "pet-island.svg",
-    idleEmotes: ["✦", "♡", "✨"],
-    loveEmote: "💖",
-    phrases: ["Hehe thích quá đi! 💖", "Chúc bạn ngày tuyệt vời! ✨", "Tinh linh luôn bên bạn~ ✦"]
+    idleEmotes: ["spark", "heart"],
+    loveEmote: "heart",
+    phrases: ["Hehe thích quá đi!", "Chúc bạn ngày tuyệt vời!", "Tinh linh luôn bên bạn~"]
   },
   cat: {
     name: "Mèo Đêm Neko",
     avatar: "pet-cat.svg",
-    idleEmotes: ["🐾", "🐟", "♡"],
-    loveEmote: "😻",
-    phrases: ["Meo meo~ Gừ gừ 🐾", "Cho xin miếng cá đi~ 🐟", "Xoa đầu nữa đi mà 😻"]
+    idleEmotes: ["heart", "spark"],
+    loveEmote: "heart",
+    phrases: ["Meo meo~ Gừ gừ", "Cho xin miếng cá đi~", "Xoa đầu nữa đi mà"]
   },
   bunny: {
     name: "Thỏ Tuyết Mochi",
     avatar: "pet-bunny.svg",
-    idleEmotes: ["🥕", "🌸", "♡"],
-    loveEmote: "🌸",
-    phrases: ["Măm măm cà rốt! 🥕", "Mềm mịn như bánh Mochi 🌸", "Nhảy tưng tưng vui quá~ ♡"]
+    idleEmotes: ["spark", "heart"],
+    loveEmote: "heart",
+    phrases: ["Măm măm cà rốt!", "Mềm mịn như bánh Mochi", "Nhảy tưng tưng vui quá~"]
   },
   fox: {
     name: "Cáo Lửa Kitsune",
     avatar: "pet-fox.svg",
-    idleEmotes: ["🦊", "🍁", "✨"],
-    loveEmote: "🔥",
-    phrases: ["Kon kon~ Cáo lửa đây! 🦊", "Ấm áp quá đi thôi 🔥", "Đuôi bông xù thích ghê~ ✨"]
+    idleEmotes: ["spark", "bolt"],
+    loveEmote: "spark",
+    phrases: ["Kon kon~ Cáo lửa đây!", "Ấm áp quá đi thôi", "Đuôi bông xù thích ghê~"]
   },
   dragon: {
     name: "Rồng Ngọc Ruri",
     avatar: "pet-dragon.svg",
-    idleEmotes: ["💎", "✨", "🐉"],
-    loveEmote: "💎",
-    phrases: ["Gào nhẹ~ Ngập tràn bảo ngọc 💎", "Bay lượn cùng bạn! 🐉", "Vảy ngọc lấp lánh quá~ ✨"]
+    idleEmotes: ["spark", "star"],
+    loveEmote: "star",
+    phrases: ["Gào nhẹ~ Ngập tràn bảo ngọc", "Bay lượn cùng bạn!", "Vảy ngọc lấp lánh quá~"]
   },
   panda: {
     name: "Gấu Trúc Bambu",
     avatar: "pet-panda.svg",
-    idleEmotes: ["🎋", "🐼", "🍃"],
-    loveEmote: "🎋",
-    phrases: ["Ngoàm ngoàm mầm trúc~ 🎋", "Lăn tròn dễ thương 🐼", "Thư giãn tuyệt vời~ 🍃"]
+    idleEmotes: ["dot", "heart"],
+    loveEmote: "heart",
+    phrases: ["Ngoàm ngoàm mầm trúc~", "Lăn tròn dễ thương", "Thư giãn tuyệt vời~"]
   },
   shiba: {
     name: "Cún Vàng Shiba",
     avatar: "pet-shiba.svg",
-    idleEmotes: ["🦴", "🐾", "🐕"],
-    loveEmote: "🦴",
-    phrases: ["Gâu gâu! Vẫy đuôi tít mù 🐕", "Thưởng xương cho Shiba nhé! 🦴", "Cún ngoan số 1 đây~ 🐾"]
+    idleEmotes: ["heart", "spark"],
+    loveEmote: "heart",
+    phrases: ["Gâu gâu! Vẫy đuôi tít mù", "Thưởng xương cho Shiba nhé!", "Cún ngoan số 1 đây~"]
   },
   axolotl: {
     name: "Kỳ Nhông Axolotl",
     avatar: "pet-axolotl.svg",
-    idleEmotes: ["🫧", "🌸", "💧"],
-    loveEmote: "🫧",
-    phrases: ["Bong bóng nước mát lạnh~ 🫧", "Bơi lội tung tăng! 🌸", "Cười tươi suốt ngày~ 💧"]
+    idleEmotes: ["water", "spark"],
+    loveEmote: "water",
+    phrases: ["Bong bóng nước mát lạnh~", "Bơi lội tung tăng!", "Cười tươi suốt ngày~"]
   },
   owl: {
     name: "Cú Đêm Ngân Hà",
     avatar: "pet-owl.svg",
-    idleEmotes: ["🦉", "🌙", "⭐"],
-    loveEmote: "🌙",
-    phrases: ["Cú cú~ Thông thái suốt đêm 🦉", "Ngắm sao ngân hà cùng bạn ⭐", "Ánh trăng dịu nhẹ quá~ 🌙"]
+    idleEmotes: ["moon", "star"],
+    loveEmote: "moon",
+    phrases: ["Cú cú~ Thông thái suốt đêm", "Ngắm sao ngân hà cùng bạn", "Ánh trăng dịu nhẹ quá~"]
   },
   penguin: {
     name: "Cánh Cụt Tuyết Pingu",
     avatar: "pet-penguin.svg",
-    idleEmotes: ["❄️", "🐧", "🐟"],
-    loveEmote: "❄️",
-    phrases: ["Lạch bạch trên băng tuyết~ 🐧", "Mát lạnh sảng khoái! ❄️", "Đội mũ len ấm áp ghê~ 🐟"]
+    idleEmotes: ["snow", "spark"],
+    loveEmote: "snow",
+    phrases: ["Lạch bạch trên băng tuyết~", "Mát lạnh sảng khoái!", "Đội mũ len ấm áp ghê~"]
   },
   unicorn: {
     name: "Kỳ Lân Cầu Vồng",
     avatar: "pet-unicorn.svg",
-    idleEmotes: ["🌈", "🦄", "✨"],
-    loveEmote: "🌈",
-    phrases: ["Phép thuật cầu vồng lấp lánh! 🌈", "Biến mọi ước mơ thành thật 🦄", "Sừng pha lê tỏa sáng~ ✨"]
+    idleEmotes: ["spark", "star"],
+    loveEmote: "spark",
+    phrases: ["Phép thuật cầu vồng lấp lánh!", "Biến mọi ước mơ thành thật", "Sừng pha lê tỏa sáng~"]
   }
 };
 const PET_KEYS = Object.keys(PET_PROFILES);
@@ -542,24 +615,24 @@ let lastBubbleText = "";
 let lastBubbleUntil = 0;
 const fxPools = [];
 const MOOD_FX = {
-  love: ["💖", "💕", "💗"],
-  starry: ["✦", "✨", "✦"],
-  happy: ["✨", "♡"],
-  angry: ["💢", "💢"],
-  cry: ["💧", "💧"],
-  thirsty: ["💧", "💧"],
-  pat: ["💕", "♡", "💕"],
-  eating: ["🍪", "✨", "🍪"],
-  charging: ["⚡", "⚡"],
-  surprised: ["❗"],
-  dizzy: ["💫", "💫"]
+  love: ["heart", "spark"],
+  starry: ["spark", "star"],
+  happy: ["spark", "heart"],
+  angry: ["alert"],
+  cry: ["water"],
+  thirsty: ["water"],
+  pat: ["heart", "spark"],
+  eating: ["dot", "spark"],
+  charging: ["bolt"],
+  surprised: ["alert"],
+  dizzy: ["sync"]
 };
 let lastCursorTrackAt = 0;
 let lastMouseX = null;
 let lastMoveDir = 0;
 let shakeReversals = 0;
 let firstShakeAt = 0;
-const PAT_PHRASES = ["Ưm~ xoa đầu thích quá 😌", "Nữa đi nữa đi~ 💕", "Dễ chịu ghê~ ˘◡˘", "Mình thích bạn lắm đó 💕"];
+const PAT_PHRASES = ["Xoa đầu thích quá!", "Nữa đi nữa đi~", "Dễ chịu ghê~", "Mình thích bạn lắm đó!"];
 let pokeCount = 0;
 let pokeLast = 0;
 let petDragMoved = false;
@@ -631,7 +704,7 @@ let clipSearchQuery = "";
 // Cài đặt, AI, Cầu nguyện & Thời tiết
 let isSavingSettingsFromMain = false;
 const ISLAND_THEME_PRESETS = [
-  { id: "auto", name: "🌦️ Tự động theo Thời tiết hiện tại (Auto Live Weather)" },
+  { id: "auto", name: "Tự động theo Thời tiết hiện tại (Auto Live Weather)" },
   { id: "island", name: "Island Original (Xanh Lam · Tím Neon)" },
   { id: "obsidian", name: "Obsidian Dark (Đen Tuyền Nguyên Bản)" },
   { id: "prism", name: "Prism Glass (Kính Sáng Pha Lê)" },
@@ -649,10 +722,10 @@ const ISLAND_THEME_PRESETS = [
 ];
 let aiAttachments = [];
 const AI_THINKING_LEVELS = {
-  fast: { label: "⚡ Nhanh", desc: "Phản hồi tức thì" },
-  low: { label: "💡 Thấp", desc: "Suy luận nhẹ" },
-  medium: { label: "⚖️ Vừa", desc: "Tư duy cân bằng" },
-  high: { label: "🧠 Sâu", desc: "Tư duy tối đa" }
+  fast: { label: "Nhanh", ico: "bolt", desc: "Phản hồi tức thì" },
+  low: { label: "Thấp", ico: "dot", desc: "Suy luận nhẹ" },
+  medium: { label: "Vừa", ico: "sliders", desc: "Tư duy cân bằng" },
+  high: { label: "Sâu", ico: "spark", desc: "Tư duy tối đa" }
 };
 const AI_THINKING_ORDER = ["fast", "low", "medium", "high"];
 let aiChatHistory = [];
@@ -662,19 +735,19 @@ let lastPrayerNotifiedKey = "";
 let lastWeatherAlertKey = "";
 let weatherFetchInFlight = false;
 const WEATHER_THEME_PRESETS = [
-  { id: "auto", short: "🔄 Tự động", name: "Tự động theo thời tiết thật", c1: "#38bdf8", c2: "#fbbf24", c3: "#818cf8" },
-  { id: "sunny_gold", short: "☀️ Nắng Vàng", name: "Nắng Vàng Rực Rỡ (Sunny Gold)", c1: "#fbbf24", c2: "#f97316", c3: "#38bdf8" },
-  { id: "rain_neon", short: "🌧️ Mưa Đêm", name: "Mưa Đêm Sài Gòn (Neon Rain)", c1: "#38bdf8", c2: "#2563eb", c3: "#818cf8" },
-  { id: "thunder_storm", short: "⛈️ Giông Bão", name: "Giông Bão Sấm Sét (Thunderstorm)", c1: "#c084fc", c2: "#6366f1", c3: "#0ea5e9" },
-  { id: "starry_night", short: "🌌 Đêm Sao", name: "Đêm Sao Ngân Hà (Starry Galaxy)", c1: "#818cf8", c2: "#c084fc", c3: "#f472b6" },
-  { id: "aurora_sky", short: "✨ Cực Quang", name: "Cực Quang Bắc Cực (Aurora Borealis)", c1: "#00f5d4", c2: "#06b6d4", c3: "#a855f7" },
-  { id: "sunset_beach", short: "🌇 Hoàng Hôn", name: "Hoàng Hôn Biển Đảo (Sunset Horizon)", c1: "#fb7185", c2: "#fb923c", c3: "#fbbf24" },
-  { id: "snow_winter", short: "❄️ Tuyết Rơi", name: "Tuyết Trắng Mùa Đông (Winter Snow)", c1: "#e0f2fe", c2: "#38bdf8", c3: "#818cf8" },
-  { id: "sakura_breeze", short: "🌸 Anh Đào", name: "Gió Xuân Anh Đào (Sakura Breeze)", c1: "#f9a8d4", c2: "#ec4899", c3: "#c084fc" },
-  { id: "cyber_weather", short: "⚡ Cyberpunk", name: "Cyberpunk Neon (Synthwave Sky)", c1: "#00f5d4", c2: "#f43f5e", c3: "#8b5cf6" },
-  { id: "emerald_forest", short: "🌿 Rừng Xanh", name: "Rừng Nhiệt Đới (Tropical Forest)", c1: "#34d399", c2: "#10b981", c3: "#0ea5e9" },
-  { id: "cloudy_mist", short: "☁️ Sương Khói", name: "Mây Mù Sương Khói (Cloudy Mist)", c1: "#93c5fd", c2: "#60a5fa", c3: "#94a3b8" },
-  { id: "obsidian_minimal", short: "🖤 Đen Tuyền", name: "Đen Tuyền Tối Giản (Obsidian Minimal)", c1: "#38bdf8", c2: "#818cf8", c3: "#c084fc" }
+  { id: "auto", short: "Tự động", name: "Tự động theo thời tiết thật", c1: "#38bdf8", c2: "#fbbf24", c3: "#818cf8" },
+  { id: "sunny_gold", short: "Nắng Vàng", name: "Nắng Vàng Rực Rỡ (Sunny Gold)", c1: "#fbbf24", c2: "#f97316", c3: "#38bdf8" },
+  { id: "rain_neon", short: "Mưa Đêm", name: "Mưa Đêm Sài Gòn (Neon Rain)", c1: "#38bdf8", c2: "#2563eb", c3: "#818cf8" },
+  { id: "thunder_storm", short: "Giông Bão", name: "Giông Bão Sấm Sét (Thunderstorm)", c1: "#c084fc", c2: "#6366f1", c3: "#0ea5e9" },
+  { id: "starry_night", short: "Đêm Sao", name: "Đêm Sao Ngân Hà (Starry Galaxy)", c1: "#818cf8", c2: "#c084fc", c3: "#f472b6" },
+  { id: "aurora_sky", short: "Cực Quang", name: "Cực Quang Bắc Cực (Aurora Borealis)", c1: "#00f5d4", c2: "#06b6d4", c3: "#a855f7" },
+  { id: "sunset_beach", short: "Hoàng Hôn", name: "Hoàng Hôn Biển Đảo (Sunset Horizon)", c1: "#fb7185", c2: "#fb923c", c3: "#fbbf24" },
+  { id: "snow_winter", short: "Tuyết Rơi", name: "Tuyết Trắng Mùa Đông (Winter Snow)", c1: "#e0f2fe", c2: "#38bdf8", c3: "#818cf8" },
+  { id: "sakura_breeze", short: "Anh Đào", name: "Gió Xuân Anh Đào (Sakura Breeze)", c1: "#f9a8d4", c2: "#ec4899", c3: "#c084fc" },
+  { id: "cyber_weather", short: "Cyberpunk", name: "Cyberpunk Neon (Synthwave Sky)", c1: "#00f5d4", c2: "#f43f5e", c3: "#8b5cf6" },
+  { id: "emerald_forest", short: "Rừng Xanh", name: "Rừng Nhiệt Đới (Tropical Forest)", c1: "#34d399", c2: "#10b981", c3: "#0ea5e9" },
+  { id: "cloudy_mist", short: "Sương Khói", name: "Mây Mù Sương Khói (Cloudy Mist)", c1: "#93c5fd", c2: "#60a5fa", c3: "#94a3b8" },
+  { id: "obsidian_minimal", short: "Đen Tuyền", name: "Đen Tuyền Tối Giản (Obsidian Minimal)", c1: "#38bdf8", c2: "#818cf8", c3: "#c084fc" }
 ];
 
 // ============================================================
@@ -939,7 +1012,7 @@ function getActiveLiveActivity() {
     return {
       kind: "meeting",
       targetPage: "today",
-      icon: mtg.isLive ? "🟢" : "📅",
+      icon: mtg.isLive ? "dot" : "calendar",
       text: mtg.isLive ? "Họp" : (mtg.diff === 0 ? "Ngay!" : `${mtg.diff}p`),
       title: `${mtg.isLive ? "Đang diễn ra" : `Sắp họp (${mtg.diff}p)`}: ${mtg.title || "Cuộc họp"} · Bấm để mở`,
       meeting: mtg
@@ -952,7 +1025,7 @@ function getActiveLiveActivity() {
     return {
       kind: "send",
       targetPage: "shelf",
-      icon: "📱",
+      icon: "send",
       text: activeSendProgress.total > 0 ? `${pct}%` : "LAN",
       title: `Đang gửi tệp sang điện thoại (${pct}%) · Bấm để mở`
     };
@@ -964,7 +1037,7 @@ function getActiveLiveActivity() {
     return {
       kind: "dl",
       targetPage: "today",
-      icon: activeDownloadState.source === "steam" ? "🎮" : "⬇️",
+      icon: activeDownloadState.source === "steam" ? "gamepad" : "download",
       text: lbl,
       title: `Đang tải: ${activeDownloadState.name} (${lbl})`
     };
@@ -975,7 +1048,7 @@ function getActiveLiveActivity() {
     return {
       kind: "pomo",
       targetPage: "pomo",
-      icon: pomoIsBreak ? "☕" : "🍅",
+      icon: pomoIsBreak ? "coffee" : "clock",
       text: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
       title: `${pomoIsBreak ? "Nghỉ giải lao" : "Tập trung"} Pomodoro (${pomoRunning ? "đang chạy" : "tạm dừng"}) · Bấm để mở`
     };
@@ -999,7 +1072,7 @@ function getActiveLiveActivity() {
       return {
         kind: "todo",
         targetPage: "todo",
-        icon: "⏰",
+        icon: "clock",
         text: best.diff === 0 ? "Ngay!" : `${best.diff}p`,
         title: `Sắp đến: ${best.timeBadge} · ${best.text} · Bấm để mở`
       };
@@ -1025,7 +1098,10 @@ function updateLiveActivityPill() {
       badge.classList.toggle("kind-meeting", liveActivityActive.kind === "meeting");
       badge.title = liveActivityActive.title;
       badge.dataset.targetPage = liveActivityActive.targetPage;
-      if (icoEl && icoEl.textContent !== liveActivityActive.icon) icoEl.textContent = liveActivityActive.icon;
+      if (icoEl && icoEl.dataset.icoKey !== liveActivityActive.icon) {
+        icoEl.dataset.icoKey = liveActivityActive.icon;
+        icoEl.innerHTML = uxIcon(liveActivityActive.icon, 11);
+      }
       if (txtEl && txtEl.textContent !== liveActivityActive.text) txtEl.textContent = liveActivityActive.text;
     } else {
       badge.style.display = "none";
@@ -1088,12 +1164,12 @@ function formatCapsuleSlot(slot, isRight) {
   const timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const dateStr = `${DAYS_VI[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
   if (slot === "off") return { ico: "", txt: "", show: false, dot: false, bars: false, link: "" };
-  if (slot === "clock") return { ico: "🕒", txt: timeStr, show: true, dot: false, bars: false, link: "" };
-  if (slot === "date") return { ico: "📅", txt: dateStr, show: true, dot: false, bars: false, link: "" };
+  if (slot === "clock") return { ico: "clock", txt: timeStr, show: true, dot: false, bars: false, link: "" };
+  if (slot === "date") return { ico: "calendar", txt: dateStr, show: true, dot: false, bars: false, link: "" };
   if (slot === "media") {
     const has = mediaState.hasSession && !!mediaState.title;
     return {
-      ico: mediaState.playing ? "🎵" : "🎧",
+      ico: mediaState.playing ? "music" : "headset",
       txt: has ? mediaState.title.slice(0, 16) : (isRight ? "Không phát" : timeStr),
       show: true,
       dot: false,
@@ -1103,7 +1179,7 @@ function formatCapsuleSlot(slot, isRight) {
   }
   if (slot === "sys") {
     return {
-      ico: "⚡",
+      ico: "bolt",
       txt: `CPU ${sysStats.cpuPct}%`,
       show: true,
       dot: false,
@@ -1114,7 +1190,7 @@ function formatCapsuleSlot(slot, isRight) {
   if (slot === "battery") {
     const pct = prevBatteryPct <= 100 ? prevBatteryPct : 100;
     return {
-      ico: isSystemCharging ? "⚡" : "🔋",
+      ico: isSystemCharging ? "bolt" : "battery",
       txt: `${pct}%`,
       show: true,
       dot: false,
@@ -1126,7 +1202,7 @@ function formatCapsuleSlot(slot, isRight) {
     const mins = Math.floor(Math.max(0, pomoRemSec) / 60);
     const secs = Math.max(0, pomoRemSec) % 60;
     return {
-      ico: pomoIsBreak ? "☕" : "🍅",
+      ico: pomoIsBreak ? "coffee" : "clock",
       txt: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
       show: true,
       dot: !!pomoRunning,
@@ -1148,7 +1224,7 @@ function formatCapsuleSlot(slot, isRight) {
     }
     const evCount = Array.isArray(calendarEvents) ? calendarEvents.length : 0;
     return {
-      ico: "📅",
+      ico: "calendar",
       txt: evCount > 0 ? `${evCount} lịch` : dateStr,
       show: true,
       dot: false,
@@ -1157,9 +1233,9 @@ function formatCapsuleSlot(slot, isRight) {
     };
   }
   // weather default
-  const info = typeof decodeWmoWeather === "function" ? decodeWmoWeather(weatherData.wmoCode, weatherData.isDay) : { icon: "⛅" };
+  const info = typeof decodeWmoWeather === "function" ? decodeWmoWeather(weatherData.wmoCode, weatherData.isDay) : { icon: "cloudSun" };
   const temp = typeof formatTempVal === "function" ? formatTempVal(weatherData.tempC, true) : "--°";
-  return { ico: info.icon || "⛅", txt: temp, show: true, dot: false, bars: false, link: "" };
+  return { ico: info.icon || "cloudSun", txt: temp, show: true, dot: false, bars: false, link: "" };
 }
 
 function renderCapsuleState() {
@@ -1183,12 +1259,21 @@ function renderCapsuleState() {
       : formatCapsuleSlot(settings.capsuleRight || "weather", true));
 
   leftEl.style.display = L.show ? "inline-flex" : "none";
-  if (lIco) lIco.textContent = L.ico;
+  if (lIco && lIco.dataset.icoKey !== L.ico) {
+    lIco.dataset.icoKey = L.ico || "";
+    lIco.innerHTML = L.ico ? uxIcon(L.ico, 11) : "";
+  }
   if (lTxt) lTxt.textContent = L.txt;
 
   rightEl.style.display = R.show ? "inline-flex" : "none";
   if (rDot) rDot.style.display = R.dot ? "inline-block" : "none";
-  if (rTxt) rTxt.textContent = R.ico ? `${R.ico} ${R.txt}` : R.txt;
+  if (rTxt) {
+    const sig = `${R.ico}|${R.txt}`;
+    if (rTxt.dataset.capSig !== sig) {
+      rTxt.dataset.capSig = sig;
+      rTxt.innerHTML = R.ico ? `${uxIcon(R.ico, 11)} ${escapeHtml(R.txt)}` : escapeHtml(R.txt);
+    }
+  }
   if (rBars) {
     rBars.style.display = R.bars ? "inline-flex" : "none";
     rBars.classList.toggle("paused", !mediaState.playing);
@@ -1615,7 +1700,7 @@ async function processHardwareTick(hw) {
     if (hw.lang_seq !== prevLangSeq) {
       prevLangSeq = hw.lang_seq;
       if (hw.lang_name && settings.hudLanguage !== false) {
-        document.getElementById("hudIconText").textContent = "🌐";
+        setHudIcon("globe");
         document.getElementById("hudTitle").textContent = "Ngôn ngữ bàn phím";
         document.getElementById("hudSub").textContent = "Đã chuyển bố cục nhập liệu";
         document.getElementById("hudRightVal").textContent = hw.lang_name;
@@ -1673,12 +1758,12 @@ async function processHardwareTick(hw) {
         const newlyCam = cam && !prevCamActive;
         const newlyMic = mic && !prevMicActive;
         if (newlyCam || newlyMic) {
-          const ico = newlyCam ? "📷" : "🎙️";
+          const ico = newlyCam ? "cam" : "mic";
           const title = newlyCam && newlyMic
             ? "Camera & Micro đang bật"
             : (newlyCam ? "Camera đang được sử dụng" : "Micro đang được sử dụng");
           const sub = privApp || "Ứng dụng đang truy cập thiết bị";
-          document.getElementById("hudIconText").textContent = ico;
+          setHudIcon(ico);
           document.getElementById("hudTitle").textContent = title;
           document.getElementById("hudSub").textContent = sub;
           document.getElementById("hudRightVal").textContent = cam && mic ? "CAM+MIC" : (cam ? "CAM" : "MIC");
@@ -1704,7 +1789,7 @@ function updatePrivacyDotsUI(cam, mic, appName = "") {
     ? `${cam ? '<i class="privacy-dot cam"></i>' : ""}${mic ? '<i class="privacy-dot mic"></i>' : ""}`
     : "";
   const tip = show
-    ? `${[cam ? "📷 Camera" : "", mic ? "🎙️ Micro" : ""].filter(Boolean).join(" · ")}${appName ? ` (${appName})` : ""}`
+    ? `${[cam ? "Camera" : "", mic ? "Micro" : ""].filter(Boolean).join(" · ")}${appName ? ` (${appName})` : ""}`
     : "";
   [colEl, hdrEl].forEach((el) => {
     if (!el) return;
@@ -1940,7 +2025,7 @@ if (myWindowLabel === "main") {
       }
       playTone("pet");
       openNotch("ai");
-      showPetBubble("📸 Đã chụp cửa sổ vào AI!");
+      showPetBubble("Đã chụp cửa sổ vào AI!");
       requestAnimationFrame(() => {
         const inp = document.getElementById("aiInputPrompt");
         inp?.focus();
@@ -1973,14 +2058,14 @@ if (myWindowLabel === "main") {
       updateLiveActivityPill();
       if (settings.popupDownloads !== false) {
         playTone("chime");
-        triggerPetExpression("starry", "✅", "Tải xuống hoàn tất!", 2800);
-        document.getElementById("hudIconText").textContent = "✅";
+        triggerPetExpression("starry", "check", "Tải xuống hoàn tất!", 2800);
+        setHudIcon("check");
         document.getElementById("hudTitle").textContent = "Tải xong tệp";
         document.getElementById("hudSub").textContent = p.name || "Hoàn tất tải xuống";
         document.getElementById("hudRightVal").textContent = p.size_str || "100%";
         document.getElementById("hudRingArc").style.strokeDashoffset = "0";
         if (typeof pushAppNotification === "function") {
-          pushAppNotification("✅", "Tải xuống hoàn tất", `${p.name} (${p.size_str || ""})`, false);
+          pushAppNotification("check", "Tải xuống hoàn tất", `${p.name} (${p.size_str || ""})`, false);
         }
         if (!isExpanded) triggerPeek("bt", 3800);
       }
@@ -2010,9 +2095,9 @@ if (myWindowLabel === "main") {
     if (key === lastDeviceEvtKey && now - lastDeviceEvtAt < 2500) return;
     lastDeviceEvtKey = key;
     lastDeviceEvtAt = now;
-    const ico = p.kind === "usb" ? (p.connected ? "🔌" : "⏏️") : (p.connected ? "🎧" : "📡");
+    const ico = p.kind === "usb" ? (p.connected ? "usb" : "eject") : (p.connected ? "headset" : "wifi");
     const title = p.connected ? "Đã kết nối thiết bị" : "Đã ngắt kết nối";
-    document.getElementById("hudIconText").textContent = ico;
+    setHudIcon(ico);
     document.getElementById("hudTitle").textContent = title;
     document.getElementById("hudSub").textContent = p.name;
     document.getElementById("hudRightVal").textContent = p.connected ? "KẾT NỐI" : "NGẮT";
@@ -2036,8 +2121,8 @@ if (myWindowLabel === "main") {
     if (fill) fill.style.width = `${pct}%`;
     if (txt) {
       if (p.files_done >= p.total_files && p.total_files > 0 && !p.active) {
-        txt.textContent = `✓ Đã gửi xong ${p.files_done}/${p.total_files} tệp!`;
-        triggerPetExpression("love", "📱", "Điện thoại đã nhận đủ tệp! 💖", 2600);
+        txt.textContent = `Đã gửi xong ${p.files_done}/${p.total_files} tệp!`;
+        triggerPetExpression("love", "send", "Điện thoại đã nhận đủ tệp!", 2600);
       } else {
         txt.textContent = `Đang gửi ${p.files_done}/${p.total_files} tệp (${pct}%)`;
       }
@@ -2057,13 +2142,13 @@ if (myWindowLabel === "main") {
     clipboardItems = [...pinned, ...recent];
     if (typeof renderClipboardList === "function") renderClipboardList();
     if (typeof saveClipboardState === "function") saveClipboardState();
-    document.getElementById("hudIconText").textContent = "🎨";
+    setHudIcon("palette");
     document.getElementById("hudTitle").textContent = "Đã hút mã màu";
     document.getElementById("hudSub").textContent = `RGB(${p.r}, ${p.g}, ${p.b}) · Đã chép vào Clipboard`;
     document.getElementById("hudRightVal").textContent = p.hex;
     document.getElementById("hudRingArc").style.strokeDashoffset = "0";
     playTone("tick");
-    triggerPetExpression("starry", "🎨", `Đã chép màu ${p.hex}`, 2400);
+    triggerPetExpression("starry", "palette", `Đã chép màu ${p.hex}`, 2400);
     if (!isExpanded) triggerPeek("bt", 3200);
   }).catch(() => {});
 
@@ -2072,7 +2157,7 @@ if (myWindowLabel === "main") {
     const p = e?.payload;
     if (!p || settings.hudBrightness === false) return;
     const lvl = Math.max(5, Math.min(100, Math.round(Number(p.level) || 100)));
-    document.getElementById("hudIconText").textContent = lvl < 35 ? "🔅" : "🔆";
+    setHudIcon("sun");
     document.getElementById("hudTitle").textContent = "Độ sáng màn hình";
     document.getElementById("hudSub").textContent = p.soft
       ? "Điều chỉnh phần mềm (Gamma)"
@@ -2127,7 +2212,7 @@ mn.addEventListener("contextmenu", async (e) => {
 // Thông báo trạng thái mạng trực tiếp
 window.addEventListener("offline", () => {
   if (settings.popupWifi !== false && settings.sounds) {
-    document.getElementById("hudIconText").textContent = "📡";
+    setHudIcon("wifiOff");
     document.getElementById("hudTitle").textContent = "Mất kết nối Internet";
     document.getElementById("hudSub").textContent = "Không có tín hiệu mạng";
     document.getElementById("hudRightVal").textContent = "MẤT";
@@ -2137,7 +2222,7 @@ window.addEventListener("offline", () => {
 });
 window.addEventListener("online", () => {
   if (settings.popupWifi !== false && settings.sounds) {
-    document.getElementById("hudIconText").textContent = "📶";
+    setHudIcon("wifi");
     document.getElementById("hudTitle").textContent = "Đã kết nối Internet";
     document.getElementById("hudSub").textContent = "Mạng hoạt động bình thường";
     document.getElementById("hudRightVal").textContent = "KẾT NỐI";
@@ -2312,8 +2397,16 @@ function syncPetAvatarAndTitle() {
 }
 
 function setEmoteText(txt) {
-  if (miniPetEmote && miniPetEmote.textContent !== txt) miniPetEmote.textContent = txt;
-  if (petEmoteFull && petEmoteFull.textContent !== txt) petEmoteFull.textContent = txt;
+  const raw = txt || "";
+  const html = raw && UX_ICONS[raw] ? uxIcon(raw, 10) : escapeHtml(raw);
+  if (miniPetEmote && miniPetEmote.dataset.emote !== raw) {
+    miniPetEmote.dataset.emote = raw;
+    miniPetEmote.innerHTML = html;
+  }
+  if (petEmoteFull && petEmoteFull.dataset.emote !== raw) {
+    petEmoteFull.dataset.emote = raw;
+    petEmoteFull.innerHTML = html;
+  }
 }
 
 function showPetBubble(text, durationMs = 1900) {
@@ -2384,7 +2477,9 @@ function spawnPetFx(symbols, count = 3) {
     if (!isVis) continue;
     for (let k = 0; k < count; k++) {
       const el = pool.arr[pool.i++ % pool.arr.length];
-      el.textContent = symbols[k % symbols.length];
+      const sym = symbols[k % symbols.length];
+      if (UX_ICONS[sym]) el.innerHTML = uxIcon(sym, 10);
+      else el.textContent = sym;
       el.style.setProperty("--dx", ((k - (count - 1) / 2) * 10 + (Math.random() - 0.5) * 4).toFixed(1) + "px");
       el.style.setProperty("--dy", (-(7 + Math.random() * 4)).toFixed(1) + "px");
       el.style.setProperty("--rot", ((Math.random() - 0.5) * 36).toFixed(0) + "deg");
@@ -2406,7 +2501,7 @@ function triggerPetExpression(mood, emoteText = "", bubbleText = "", durationMs 
   spawnPetFx(MOOD_FX[mood], 3);
   if (emoteText) {
     setEmoteText(emoteText);
-    if (hdrPetHeart) hdrPetHeart.textContent = emoteText;
+    if (hdrPetHeart) hdrPetHeart.innerHTML = UX_ICONS[emoteText] ? uxIcon(emoteText, 10) : escapeHtml(emoteText);
   }
   if (bubbleText) {
     showPetBubble(bubbleText, durationMs);
@@ -2445,31 +2540,31 @@ function updatePetMood() {
   if (isPlaying) {
     idleTicks = 0;
     applyMoodDOM("dancing");
-    const notes = ["♪", "♫", "♬"];
+    const notes = ["music", "spark", "music"];
     const note = notes[Math.floor(Date.now() / 1500) % notes.length];
     setEmoteText(note);
     if (!isMinimalPet) {
-      spawnPetFx(["♪", "♫"], 1);
+      spawnPetFx(["music", "spark"], 1);
     }
   } else if (pomoRunning) {
     idleTicks = 0;
     if (pomoIsBreak) {
       applyMoodDOM("relaxed");
-      setEmoteText("☕");
+      setEmoteText("coffee");
     } else {
       applyMoodDOM("focused");
-      setEmoteText("🔥");
+      setEmoteText("bolt");
     }
   } else if (waterData.reminderOn && waterCountdownSec > 0 && waterCountdownSec <= 120) {
     idleTicks = 0;
     applyMoodDOM("thirsty");
-    setEmoteText("💧");
+    setEmoteText("water");
   } else if (prevBatteryPct > 0 && prevBatteryPct < 10 && !isSystemCharging) {
     applyMoodDOM("cry");
-    setEmoteText("😭");
+    setEmoteText("alert");
   } else if (prevBatteryPct > 0 && prevBatteryPct < 20 && !isSystemCharging && !isMinimalPet) {
     applyMoodDOM("tired");
-    setEmoteText("🪫");
+    setEmoteText("batteryLow");
   } else {
     idleTicks++;
     const hr = new Date().getHours();
@@ -2478,16 +2573,16 @@ function updatePetMood() {
     // Mặc định giữ đôi mắt mở to phát sáng chuẩn ảnh mẫu (chỉ tự nhắm mắt ngủ khi người dùng bật petAutoSleep trong Cài đặt)
     if (settings.petAutoSleep && idleTicks === 8) {
       applyMoodDOM("sleepy");
-      setEmoteText("💤");
+      setEmoteText("zZ");
     } else if (settings.petAutoSleep && idleTicks > 8) {
       applyMoodDOM("sleep");
-      setEmoteText(isLateNight ? "🌙" : "zZz");
+      setEmoteText(isLateNight ? "moon" : "zZz");
     } else if (isSystemCharging && idleTicks % 4 === 1 && !isMinimalPet) {
       applyMoodDOM("charging");
-      setEmoteText("⚡");
+      setEmoteText("bolt");
     } else if (!isMinimalPet && idleTicks % 5 === 3) {
       applyMoodDOM("wink");
-      setEmoteText("😉");
+      setEmoteText("^.~");
     } else {
       applyMoodDOM(!isMinimalPet && isLateNight && settings.petAutoSleep ? "tired" : "idle");
       const idleEmotes = prof.idleEmotes;
@@ -2538,7 +2633,7 @@ mn.addEventListener("pointermove", (e) => {
           if (shakeReversals >= 6 && activeTempMood !== "dizzy") {
             shakeReversals = 0;
             playTone("pet");
-            triggerPetExpression("dizzy", "💫", "Á chóng mặt quá @_@", 2300);
+            triggerPetExpression("dizzy", "spark", "Á chóng mặt quá @_@", 2300);
           }
         }
       }
@@ -2581,9 +2676,9 @@ function triggerPetHappyWave(customBubble = "") {
 
   if (petClickCombo >= 3) {
     petClickCombo = 0;
-    triggerPetExpression("love", "💖", customBubble || `Yêu bạn nhất luôn!! ${prof.loveEmote}`, 2400);
+    triggerPetExpression("love", "heart", customBubble || "Yêu bạn nhất luôn!", 2400);
   } else {
-    const phrases = prof.phrases || ["Hehe thích quá! ♥"];
+    const phrases = prof.phrases || ["Hehe thích quá!"];
     const msg = customBubble || phrases[Math.floor(Math.random() * phrases.length)];
     triggerPetExpression("happy", prof.loveEmote, msg, 1700);
   }
@@ -2604,7 +2699,7 @@ function cycleNextPet(e) {
   triggerPetExpression("starry", prof.loveEmote, `Xin chào! Mình là ${prof.name}`, 2000);
 }
 
-// ===== CHỌC LIÊN TỤC -> DỖI (💢), XOA ĐẦU -> HẾT GIẬN, KÉO MÁ MOCHI (JELLY) =====
+// ===== CHỌC LIÊN TỤC -> DỖI, XOA ĐẦU -> HẾT GIẬN, KÉO MÁ MOCHI (JELLY) =====
 
 function pokePet() {
   const prof = getActivePetProfile();
@@ -2616,20 +2711,20 @@ function pokePet() {
     playTone("pet");
     triggerPetExpression(
       "angry",
-      "💢",
-      pokeCount === 5 ? "Á nhột! Đừng chọc nữa mà!! 💢" : "Hứ! Dỗi rồi! Xoa đầu mới hết giận! 💢",
+      "alert",
+      pokeCount === 5 ? "Á nhột! Đừng chọc nữa mà!" : "Hứ! Dỗi rồi! Xoa đầu mới hết giận!",
       3400
     );
     return;
   }
   if (activeTempMood === "angry" && now < activeMoodUntil) {
-    triggerPetExpression("angry", "💢", "Hứ! Xoa đầu đi mới hết dỗi! 💢", 2600);
+    triggerPetExpression("angry", "alert", "Hứ! Xoa đầu đi mới hết dỗi!", 2600);
     return;
   }
   if (pokeCount >= 3) {
-    triggerPetExpression("love", "💖", `Yêu bạn nhất luôn!! ${prof.loveEmote}`, 2400);
+    triggerPetExpression("love", "heart", "Yêu bạn nhất luôn!", 2400);
   } else {
-    const phrases = prof.phrases || ["Hehe thích quá! ♥"];
+    const phrases = prof.phrases || ["Hehe thích quá!"];
     const msg = phrases[Math.floor(Math.random() * phrases.length)];
     triggerPetExpression("happy", prof.loveEmote, msg, 1800);
   }
@@ -2649,8 +2744,8 @@ function detectHeadpat(e) {
     pokeCount = 0;
     patCooldownUntil = now + 1000;
     const wasAngry = activeTempMood === "angry";
-    const msg = wasAngry ? "Hết giận rồi nè~ Ưm thích quá 😌" : PAT_PHRASES[Math.floor(Math.random() * PAT_PHRASES.length)];
-    triggerPetExpression("pat", "💕", msg, 1800);
+    const msg = wasAngry ? "Hết giận rồi nè~ Ưm thích quá" : PAT_PHRASES[Math.floor(Math.random() * PAT_PHRASES.length)];
+    triggerPetExpression("pat", "heart", msg, 1800);
   }
 }
 
@@ -2688,7 +2783,7 @@ function bindPetGestures(btn, body, centered) {
       if (!petDrag.moved && Math.hypot(dx, dy) > 5) {
         petDrag.moved = true;
         body.style.transition = "none";
-        triggerPetExpression("surprised", "🍡", "Á! Đừng kéo má mình~ 🍡", 1900);
+        triggerPetExpression("surprised", "spark", "Á! Đừng kéo má mình~", 1900);
       }
       if (petDrag.moved) applyJelly(petDrag, dx, dy);
       return;
@@ -2705,7 +2800,7 @@ function bindPetGestures(btn, body, centered) {
       setTimeout(() => { petDragMoved = false; }, 120);
       releaseJelly(d);
       playTone("pet");
-      triggerPetExpression("happy", "🍡", "Boing~ 🍡", 1600);
+      triggerPetExpression("happy", "heart", "Boing~", 1600);
     }
   };
   btn.addEventListener("pointerup", end);
@@ -2814,14 +2909,14 @@ window.__islandBatteryUpdate = (pct, isCharging, acChanged) => {
   if (acChanged) {
     lastBattAlertLevel = "none";
     if (isCharging) {
-      triggerPetExpression("charging", "⚡", "Đang nạp đầy năng lượng! ⚡", 2400);
+      triggerPetExpression("charging", "bolt", "Đang nạp đầy năng lượng!", 2400);
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("⚡", "Đã cắm bộ sạc", `Pin hiện tại ${cleanPct}% · Đang nạp năng lượng`, false);
+        pushAppNotification("bolt", "Đã cắm bộ sạc", `Pin hiện tại ${cleanPct}% · Đang nạp năng lượng`, false);
       }
     } else {
-      triggerPetExpression("surprised", "🔋", "Đã chuyển sang dùng pin", 1800);
+      triggerPetExpression("surprised", "battery", "Đã chuyển sang dùng pin", 1800);
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("🔋", "Đã rút bộ sạc", `Đang dùng pin (${cleanPct}%)`, false);
+        pushAppNotification("battery", "Đã rút bộ sạc", `Đang dùng pin (${cleanPct}%)`, false);
       }
     }
     if (settings.popupBattery !== false && settings.sounds) {
@@ -2834,27 +2929,27 @@ window.__islandBatteryUpdate = (pct, isCharging, acChanged) => {
       document.getElementById("chargeTitle").textContent = "Pin cực yếu!";
       document.getElementById("chargeSub").textContent = `Chỉ còn ${cleanPct}% · Hãy cắm sạc ngay`;
       playTone("chime");
-      triggerPetExpression("cry", "🪫", `Cứu với! Pin chỉ còn ${cleanPct}% thôi! 😭`, 3500);
+      triggerPetExpression("cry", "batteryLow", `Cứu với! Pin chỉ còn ${cleanPct}% thôi!`, 3500);
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("🪫", `Pin cực yếu (${cleanPct}%)`, "Hãy kết nối bộ sạc ngay lập tức!", false);
+        pushAppNotification("batteryLow", `Pin cực yếu (${cleanPct}%)`, "Hãy kết nối bộ sạc ngay lập tức!", false);
       }
       triggerPeek("charge", 4200);
     } else if (!isCharging && cleanPct <= 20 && cleanPct > 10 && lastBattAlertLevel !== "low" && lastBattAlertLevel !== "critical") {
       lastBattAlertLevel = "low";
       document.getElementById("chargeTitle").textContent = "Pin yếu";
       document.getElementById("chargeSub").textContent = `Còn ${cleanPct}% · Hãy cắm sạc sớm`;
-      triggerPetExpression("tired", "🪫", `Pin còn ${cleanPct}%, nhớ cắm sạc nhé~`, 2800);
+      triggerPetExpression("tired", "batteryLow", `Pin còn ${cleanPct}%, nhớ cắm sạc nhé~`, 2800);
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("🪫", `Pin yếu (${cleanPct}%)`, "Hãy chuẩn bị cắm sạc cho thiết bị", false);
+        pushAppNotification("batteryLow", `Pin yếu (${cleanPct}%)`, "Hãy chuẩn bị cắm sạc cho thiết bị", false);
       }
       triggerPeek("charge", 3500);
     } else if (isCharging && cleanPct === 100 && lastBattAlertLevel !== "full") {
       lastBattAlertLevel = "full";
       document.getElementById("chargeTitle").textContent = "Đã sạc đầy 100%";
       document.getElementById("chargeSub").textContent = "Pin đã đầy · Bạn có thể rút sạc";
-      triggerPetExpression("starry", "🔋", "Pin đầy 100% rồi! ✨", 2800);
+      triggerPetExpression("starry", "battery", "Pin đầy 100% rồi!", 2800);
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("🔋", "Đã sạc đầy 100%", "Pin đã đầy, bạn có thể rút bộ sạc", false);
+        pushAppNotification("battery", "Đã sạc đầy 100%", "Pin đã đầy, bạn có thể rút bộ sạc", false);
       }
       triggerPeek("charge", 3500);
     } else if (cleanPct > 25 && cleanPct < 100) {
@@ -2871,7 +2966,7 @@ window.__islandHardwareEvent = (kind, val, mutedArg) => {
   const now = Date.now();
   if (kind === "caps") {
     if (settings.hudCaps === false) return;
-    document.getElementById("hudIconText").textContent = "⌨";
+    setHudIcon("kb");
     document.getElementById("hudTitle").textContent = "Phím Caps Lock";
     document.getElementById("hudSub").textContent = val ? "ĐANG BẬT VIẾT HOA" : "Đã tắt viết hoa";
     document.getElementById("hudRightVal").textContent = val ? "BẬT" : "TẮT";
@@ -2884,7 +2979,7 @@ window.__islandHardwareEvent = (kind, val, mutedArg) => {
     if (typeof val === "number") sysVolumePct = Math.max(0, Math.min(100, Math.round(val)));
     if (typeof mutedArg === "boolean") sysVolumeMuted = mutedArg;
     const muted = sysVolumeMuted || kind === "vol_mute";
-    document.getElementById("hudIconText").textContent = muted ? "🔇" : (sysVolumePct < 35 ? "🔉" : "🔊");
+    setHudIcon(muted ? "volMute" : (sysVolumePct < 35 ? "volLow" : "volHigh"));
     document.getElementById("hudTitle").textContent = "Âm lượng hệ thống";
     document.getElementById("hudSub").textContent = muted ? "Đã tắt tiếng" : (lastAudioOutputName || "Đồng bộ trực tiếp với Windows");
     document.getElementById("hudRightVal").textContent = muted ? "TẮT" : `${sysVolumePct}%`;
@@ -3099,8 +3194,8 @@ function updateMiniLyricsBarText(lineText, isDim = false, lineProgress = 0) {
   const stage = document.getElementById("miniLyrStage");
   if (!el || !stage) return;
   const fallback = (mediaState.hasSession && mediaState.title)
-    ? `♪ ${mediaState.title}`
-    : "♪ Đang chờ lời bài hát...";
+    ? mediaState.title
+    : "Đang chờ lời bài hát...";
   const nextText = (lineText && String(lineText).trim()) ? String(lineText).trim() : fallback;
 
   if (lastMiniLyrText !== nextText || el.textContent !== nextText) {
@@ -3293,7 +3388,7 @@ async function pollSystemMedia() {
           lyrList.style.transform = "translateY(0px)";
           lyrList.innerHTML = `<li class="on"><span class="lyr-txt">Đang chờ lời bài hát...</span></li><li><span class="lyr-txt">Hãy bật nhạc trên YouTube hoặc Spotify</span></li>`;
         }
-        updateMiniLyricsBarText("♪ Đang chờ lời bài hát...", true, 0);
+        updateMiniLyricsBarText("Đang chờ lời bài hát...", true, 0);
       }
       if (!isExpanded && mn && mn.dataset.s === "mini-lyrics") {
         showState(getClosedState(), 0);
@@ -3467,12 +3562,12 @@ async function fetchLyricsForCurrentSong(title, artist, forceRefresh = false) {
 
   if (!title || title === "Chưa phát nhạc") {
     lyrList.innerHTML = `<li class="on"><span class="lyr-txt">Đang chờ lời bài hát...</span></li><li><span class="lyr-txt">Hãy bật nhạc trên YouTube hoặc Spotify</span></li>`;
-    updateMiniLyricsBarText("♪ Đang chờ lời bài hát...", true, 0);
+    updateMiniLyricsBarText("Đang chờ lời bài hát...", true, 0);
     return;
   }
 
   lyrList.innerHTML = `<li class="on"><span class="lyr-txt">Đang tải lời bài hát...</span></li><li><span class="lyr-txt">${escapeHtml(title)}</span></li>`;
-  updateMiniLyricsBarText(`♪ ${title}`, true, 0);
+  updateMiniLyricsBarText(title, true, 0);
 
   try {
     const res = await invoke("fetch_lyrics_smart", {
@@ -3496,7 +3591,7 @@ async function fetchLyricsForCurrentSong(title, artist, forceRefresh = false) {
     }
 
     lyrList.innerHTML = `<li class="on"><span class="lyr-txt">Chưa tìm thấy lời cho bài này</span></li><li><span class="lyr-txt">${escapeHtml(title)}</span></li><li style="font-size:12px;opacity:.75"><span class="lyr-txt">Bấm vào đây để thử tải lại ↻</span></li>`;
-    updateMiniLyricsBarText(`♪ ${title}`, true, 0);
+    updateMiniLyricsBarText(title, true, 0);
     lyrList.querySelector("li:last-child")?.addEventListener("click", (e) => {
       e.stopPropagation();
       fetchLyricsForCurrentSong(mediaState.title, mediaState.artist);
@@ -3504,16 +3599,16 @@ async function fetchLyricsForCurrentSong(title, artist, forceRefresh = false) {
   } catch (_) {
     if (fetchToken !== currentLyricsFetchToken) return;
     lyrList.innerHTML = `<li class="on"><span class="lyr-txt">Không thể tải lời bài hát lúc này</span></li><li><span class="lyr-txt">Bấm nút ↻ để thử lại</span></li>`;
-    updateMiniLyricsBarText(`♪ ${title}`, true, 0);
+    updateMiniLyricsBarText(title, true, 0);
   }
 }
 
 function syncLyricsScroll(currentSec, forceLayout = false) {
   if (parsedLyrics.length === 0) {
     if (mediaState.hasSession && mediaState.title) {
-      updateMiniLyricsBarText(`♪ ${mediaState.title}`, true, 0);
+      updateMiniLyricsBarText(mediaState.title, true, 0);
     } else {
-      updateMiniLyricsBarText("♪ Đang chờ lời bài hát...", true, 0);
+      updateMiniLyricsBarText("Đang chờ lời bài hát...", true, 0);
     }
     return;
   }
@@ -3542,7 +3637,7 @@ function syncLyricsScroll(currentSec, forceLayout = false) {
 
   if (parsedLyrics[idx]) {
     if (isInIntro) {
-      updateMiniLyricsBarText(`♪ ${parsedLyrics[0].text}`, true, 0);
+      updateMiniLyricsBarText(parsedLyrics[0].text, true, 0);
     } else {
       updateMiniLyricsBarText(parsedLyrics[idx].text, !mediaState.playing, lineProgress);
     }
@@ -3771,7 +3866,7 @@ function onPomoCompleted() {
     };
     if (typeof pushAppNotification === "function") {
       pushAppNotification(
-        "🍅",
+        "clock",
         "Hoàn thành phiên Tập trung!",
         `+${addedMin} phút · Tổng hôm nay: ${focusData.minutesToday}p (${focusData.sessionsToday} phiên)`,
         false
@@ -3787,10 +3882,10 @@ function onPomoCompleted() {
       pomoTotalSec = breakMin * 60;
       pomoRemSec = breakMin * 60;
       pomoRunning = true;
-      pomoModeText = `Tự động nghỉ ${breakMin} phút ☕`;
+      pomoModeText = `Tự động nghỉ ${breakMin} phút`;
       startPomoTimerLoop();
     } else {
-      pomoModeText = "Đã hoàn thành phiên tập trung! 🎉";
+      pomoModeText = "Đã hoàn thành phiên tập trung!";
     }
   } else {
     const { focusMin } = getActivePomoDurations();
@@ -3798,9 +3893,9 @@ function onPomoCompleted() {
     pomoDefaultSec = focusMin * 60;
     pomoTotalSec = focusMin * 60;
     pomoRemSec = focusMin * 60;
-    pomoModeText = "Đã hết giờ nghỉ giải lao! 🔔";
+    pomoModeText = "Đã hết giờ nghỉ giải lao!";
     if (typeof pushAppNotification === "function") {
-      pushAppNotification("☕", "Hết giờ nghỉ giải lao!", "Sẵn sàng bắt đầu vòng tập trung tiếp theo", false);
+      pushAppNotification("coffee", "Hết giờ nghỉ giải lao!", "Sẵn sàng bắt đầu vòng tập trung tiếp theo", false);
     }
   }
   saveFocusState();
@@ -3809,17 +3904,17 @@ function onPomoCompleted() {
   playTone("chime");
   triggerPetExpression(
     finishedBreak ? "happy" : "starry",
-    finishedBreak ? "⏰" : "🎉",
-    finishedBreak ? "Hết giờ nghỉ, quay lại thôi! 🔔" : "Hoàn thành phiên tập trung! 🎉",
+    finishedBreak ? "clock" : "spark",
+    finishedBreak ? "Hết giờ nghỉ, quay lại thôi!" : "Hoàn thành phiên tập trung!",
     3200
   );
 
   if (!isExpanded) {
-    document.getElementById("hudIconText").textContent = "⏰";
+    setHudIcon("clock");
     document.getElementById("hudTitle").textContent = finishedBreak ? "Hết giờ nghỉ!" : "Hoàn thành Tập trung!";
     document.getElementById("hudSub").textContent = finishedBreak
       ? "Sẵn sàng cho phiên tiếp theo"
-      : (settings.pomoAutoBreak !== false ? "Đang tự động nghỉ giải lao ☕" : "Đã hết thời gian đếm ngược");
+      : (settings.pomoAutoBreak !== false ? "Đang tự động nghỉ giải lao" : "Đã hết thời gian đếm ngược");
     document.getElementById("hudRightVal").textContent = "XONG";
     document.getElementById("hudRingArc").style.strokeDashoffset = "0";
     triggerPeek("bt", 4500);
@@ -3840,8 +3935,8 @@ document.getElementById("btnPomoStart").addEventListener("click", (e) => {
     pomoModeText = pomoIsBreak ? `Đang nghỉ giải lao · ${mins} phút` : `Đang tập trung · ${mins} phút`;
     triggerPetExpression(
       pomoIsBreak ? "relaxed" : "focused",
-      pomoIsBreak ? "☕" : "🔥",
-      pomoIsBreak ? "Nghỉ ngơi thư giãn nhé ☕" : "Tập trung cao độ! 🔥",
+      pomoIsBreak ? "coffee" : "bolt",
+      pomoIsBreak ? "Nghỉ ngơi thư giãn nhé" : "Tập trung cao độ!",
       2000
     );
     startPomoTimerLoop();
@@ -4007,7 +4102,7 @@ function updateWaterStatusLine(customToast = "") {
   }
 
   if (pct >= 100) {
-    statusLine.innerHTML = `Hôm nay <b style="color:#33e07a">${pct}%</b> · Đã đạt mục tiêu! 🎉`;
+    statusLine.innerHTML = `Hôm nay <b style="color:#33e07a">${pct}%</b> · Đã đạt mục tiêu!`;
   } else if (waterData.reminderOn) {
     statusLine.innerHTML = `Hôm nay <b style="color:#4fc0ff">${pct}%</b> · Nhắc sau <b>${fmtTime(waterCountdownSec)}</b>`;
   } else {
@@ -4050,7 +4145,7 @@ function renderWaterUI(customToast = "") {
 
   const intBtn = document.getElementById("btnWaterInterval");
   if (intBtn) {
-    intBtn.textContent = `⏱ ${waterData.intervalMin || 30}p`;
+    intBtn.innerHTML = `${uxIcon("clock", 11)} ${waterData.intervalMin || 30}p`;
   }
 
   const wbar = document.getElementById("waterProgBar");
@@ -4084,11 +4179,11 @@ setInterval(() => {
     const bottleMl = Number(settings.waterBottle) || 250;
     waterCountdownSec = (waterData.intervalMin || 30) * 60;
     playTone("water_alarm");
-    triggerPetExpression("thirsty", "💧", `Khát quá! Uống +${bottleMl}ml nước nhé 💧`, 3400);
-    updateWaterStatusLine(`💧 Đến giờ uống +${bottleMl}ml nước rồi!`);
+    triggerPetExpression("thirsty", "water", `Khát quá! Uống +${bottleMl}ml nước nhé`, 3400);
+    updateWaterStatusLine(`Đến giờ uống +${bottleMl}ml nước rồi!`);
 
     if (!isExpanded) {
-      document.getElementById("hudIconText").textContent = "💧";
+      setHudIcon("water");
       document.getElementById("hudTitle").textContent = "Nhắc uống nước!";
       document.getElementById("hudSub").textContent = `Chu kỳ ${waterData.intervalMin || 30} phút · Hãy uống ${bottleMl}ml`;
       document.getElementById("hudRightVal").textContent = `+${bottleMl}ml`;
@@ -4108,9 +4203,9 @@ document.getElementById("btnWaterDrink").addEventListener("click", (e) => {
   waterCountdownSec = (waterData.intervalMin || 30) * 60;
   playTone("water");
   if (waterData.intakeMl >= waterData.goalMl) {
-    triggerPetExpression("starry", "🎉", "Đạt 100% mục tiêu nước hôm nay! 🎉", 2800);
+    triggerPetExpression("starry", "spark", "Đạt 100% mục tiêu nước hôm nay!", 2800);
   } else {
-    triggerPetExpression("eating", "💧", `Ực ực~ +${bottleMl}ml mát lạnh! 💧`, 1800);
+    triggerPetExpression("eating", "water", `Ực ực~ +${bottleMl}ml mát lạnh!`, 1800);
   }
   renderWaterUI();
   saveWaterState();
@@ -4289,22 +4384,22 @@ function shStop() {
 function getFileIconSvg(name) {
   const ext = (name.split(".").pop() || "").toLowerCase();
   if (ext === "islandtext") {
-    return '<span class="sh-thumb" style="background:linear-gradient(135deg,#38bdf8,#2563eb)">📝</span>';
+    return `<span class="sh-thumb" style="background:linear-gradient(135deg,#38bdf8,#2563eb);color:#fff">${uxIcon("file", 16)}</span>`;
   }
   if (ext === "url") {
-    return '<span class="sh-thumb" style="background:linear-gradient(135deg,#10b981,#0284c7)">🔗</span>';
+    return `<span class="sh-thumb" style="background:linear-gradient(135deg,#10b981,#0284c7);color:#fff">${uxIcon("link", 16)}</span>`;
   }
   if (["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"].includes(ext)) {
     return '<span class="sh-thumb" style="background:radial-gradient(circle at 72% 30%, #fff3c4 0 12%, transparent 13%), linear-gradient(180deg, #56c2ff 0 55%, #f3d38f 55% 70%, #2e9bd6 70%)"></span>';
   }
   if (["mp3", "wav", "flac", "m4a", "ogg"].includes(ext)) {
-    return '<span class="sh-thumb" style="background:linear-gradient(135deg,#ff5e7e,#7b4bff)">🎵</span>';
+    return `<span class="sh-thumb" style="background:linear-gradient(135deg,#ff5e7e,#7b4bff);color:#fff">${uxIcon("music", 16)}</span>`;
   }
   if (["mp4", "mkv", "mov", "avi", "webm"].includes(ext)) {
-    return '<span class="sh-thumb" style="background:linear-gradient(135deg,#2d5bff,#19b8ff)">🎬</span>';
+    return `<span class="sh-thumb" style="background:linear-gradient(135deg,#2d5bff,#19b8ff);color:#fff">${uxIcon("video", 16)}</span>`;
   }
   if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) {
-    return '<span class="sh-thumb" style="background:linear-gradient(135deg,#f59e0b,#b45309)">📦</span>';
+    return `<span class="sh-thumb" style="background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff">${uxIcon("box", 16)}</span>`;
   }
   return `<span class="sh-thumb"><svg viewBox="0 0 44 44" style="width:32px;height:32px"><path d="M4 11a3 3 0 0 1 3-3h10l4 4h16a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="#e8a720"/><path d="M4 16h36v18a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="#ffc94d"/></svg></span>`;
 }
@@ -4393,7 +4488,7 @@ function openQrOverlay({ mode, title, sub, qrSvg, url, totalFiles = 0 }) {
     progTxt.textContent = `Đang chờ điện thoại tải (${totalFiles} tệp)...`;
   }
   if (copyBtn) {
-    copyBtn.textContent = mode === "send" ? "📋 Chép link" : "📋 Chép chữ";
+    copyBtn.innerHTML = `${uxIcon("copy", 11)} ${mode === "send" ? "Chép link" : "Chép chữ"}`;
   }
   ov.style.display = "flex";
 }
@@ -4454,11 +4549,12 @@ function renderClipboardImagesShelf() {
     const card = document.createElement("div");
     card.className = "sh-clip-img-card" + (img.pinned ? " pinned" : "");
     card.title = `Ảnh ${img.w}×${img.h} · Bấm để sao chép lại vào Clipboard`;
+    const pinSvg = `<span class="ux-ico" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="${img.pinned ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${UX_ICONS.star}</svg></span>`;
     card.innerHTML = `
       <img src="${img.thumb_b64}" alt="" />
       <span class="sh-clip-img-meta">${img.w}×${img.h}</span>
       <div class="sh-clip-img-acts">
-        <button type="button" class="sh-clip-img-btn pin" title="${img.pinned ? "Bỏ ghim" : "Ghim ảnh"}">${img.pinned ? "★" : "☆"}</button>
+        <button type="button" class="sh-clip-img-btn pin" title="${img.pinned ? "Bỏ ghim" : "Ghim ảnh"}">${pinSvg}</button>
         <button type="button" class="sh-clip-img-btn del" title="Xóa ảnh">×</button>
       </div>
     `;
@@ -4467,7 +4563,7 @@ function renderClipboardImagesShelf() {
       e.stopPropagation();
       playTone("tick");
       invoke("copy_clipboard_image", { id: img.id }).then(() => {
-        showPetBubble("📸 Đã chép ảnh vào Clipboard!");
+        showPetBubble("Đã chép ảnh vào Clipboard!");
       }).catch(() => {});
     });
     card.querySelector(".pin")?.addEventListener("click", (e) => {
@@ -4535,7 +4631,7 @@ function renderClipboardList() {
     row.title = `${raw.slice(0, 300)}\n• Bấm vào dòng để sao chép lại vào Clipboard`;
     const leadHtml = colorCss
       ? `<span class="sh-clip-swatch" style="background:${escapeHtml(colorCss)}"></span>`
-      : (item.pinned ? "📌 " : (isUrl ? "🔗 " : "📋 "));
+      : (item.pinned ? `${uxIcon("pinTag", 11)} ` : (isUrl ? `${uxIcon("link", 11)} ` : `${uxIcon("clip", 11)} `));
     row.innerHTML = `
       <span class="sh-clip-txt">${leadHtml}${escapeHtml(raw.replace(/\s+/g, " ").trim())}</span>
       <span class="sh-clip-time">${escapeHtml(item.time || "")}</span>
@@ -4552,7 +4648,7 @@ function renderClipboardList() {
       row.classList.add("copied");
       const meta = row.querySelector(".sh-clip-time");
       const oldMeta = meta ? meta.textContent : "";
-      if (meta) meta.textContent = "✓ Đã chép";
+      if (meta) meta.textContent = "Đã chép";
       setTimeout(() => {
         row.classList.remove("copied");
         if (meta) meta.textContent = oldMeta;
@@ -4688,7 +4784,7 @@ async function runShelfQuickAction(op) {
     const created = await invoke("quick_file_action", { op, paths });
     if (Array.isArray(created) && created.length > 0) {
       created.forEach((f) => addShelfItem(f.name, f.path, f.size));
-      showPetBubble(`✓ Đã tạo ${created.length} tệp (${op.toUpperCase()})`);
+      showPetBubble(`Đã tạo ${created.length} tệp (${op.toUpperCase()})`);
     }
   } catch (err) {
     showPetBubble(String(err || "Không thể xử lý tệp"));
@@ -4738,10 +4834,10 @@ function renderShelf() {
     const card = document.createElement("div");
     card.className = "sh-card";
     card.draggable = true;
-    card.title = `${item.path || item.name}\n• Bấm trái vào thẻ: Mở tệp\n• Shift + Bấm trái: Mở thư mục chứa tệp\n• Bấm [📱] để gửi qua QR · Bấm [×] để xóa`;
+    card.title = `${item.path || item.name}\n• Bấm trái vào thẻ: Mở tệp\n• Shift + Bấm trái: Mở thư mục chứa tệp\n• Bấm gửi QR · Bấm [×] để xóa`;
     const hasFile = Boolean(item.path && !/^https?:\/\//i.test(item.path));
     card.innerHTML = `
-      ${hasFile ? '<button class="sh-card-send" title="Gửi tệp này qua QR tới điện thoại">📱</button>' : ""}
+      ${hasFile ? `<button class="sh-card-send" title="Gửi tệp này qua QR tới điện thoại">${uxIcon("send", 11)}</button>` : ""}
       <button class="sh-card-del" title="Xóa tệp này khỏi khay">×</button>
       ${getFileIconSvg(item.name)}
       <span class="sh-name">${escapeHtml(item.name)}</span>
@@ -4807,7 +4903,7 @@ function addShelfItem(name, path, size) {
   shelfItems.unshift({ name, path: path || "", size: size || "Tệp" });
   shDropNow();
   playTone("water");
-  triggerPetExpression("starry", "✨", "Đã cất tệp an toàn! ✨", 2200);
+  triggerPetExpression("starry", "spark", "Đã cất tệp an toàn!", 2200);
   renderShelf();
   saveShelfState();
 }
@@ -4820,7 +4916,7 @@ window.addEventListener("dragenter", (e) => {
     currentPage = "shelf";
     openNotch("shelf");
   }
-  triggerPetExpression("surprised", "📁", "Thả tệp cho mình giữ nhé! 📁", 1800);
+  triggerPetExpression("surprised", "folder", "Thả tệp cho mình giữ nhé!", 1800);
   shelfLayer.classList.add("hover");
   shSetHot(true);
 });
@@ -4890,7 +4986,7 @@ document.getElementById("btnShelfClear").addEventListener("click", (e) => {
     renderClipboardList();
     invoke("save_data_file", { filename: "clipboard.txt", content: JSON.stringify(pinnedOnly, null, 2) }).catch(() => {});
     if (pinnedOnly.length > 0) {
-      showPetBubble(`Đã dọn lịch sử (giữ ${pinnedOnly.length} mục đã ghim 📌)`);
+      showPetBubble(`Đã dọn lịch sử (giữ ${pinnedOnly.length} mục đã ghim)`);
     }
   } else {
     shelfItems = [];
@@ -4940,7 +5036,7 @@ function parseNaturalTodoInput(rawText, nowDate = new Date()) {
     const body = tmrMatch[3].trim();
     return {
       normalizedText: `Ngày mai ${hh}:${mm} ${body}`,
-      hint: `📅 Ngày mai lúc ${hh}:${mm}`
+      hint: `Ngày mai lúc ${hh}:${mm}`
     };
   }
 
@@ -4956,7 +5052,7 @@ function parseNaturalTodoInput(rawText, nowDate = new Date()) {
     const body = relMatch[3].trim();
     return {
       normalizedText: `${hh}:${mm} ${body}`,
-      hint: `⏰ Nhắc lúc ${hh}:${mm} (sau ${val}${isHours ? " giờ" : " phút"})`
+      hint: `Nhắc lúc ${hh}:${mm} (sau ${val}${isHours ? " giờ" : " phút"})`
     };
   }
 
@@ -4966,7 +5062,7 @@ function parseNaturalTodoInput(rawText, nowDate = new Date()) {
     const mm = String(Math.min(59, Math.max(0, parseInt(absMatch[2], 10)))).padStart(2, "0");
     return {
       normalizedText: `${hh}:${mm} ${absMatch[3].trim()}`,
-      hint: `⏰ Hẹn lúc ${hh}:${mm}`
+      hint: `Hẹn lúc ${hh}:${mm}`
     };
   }
 
@@ -5037,17 +5133,17 @@ function updateGoogleSyncBadgeUI() {
   btn.classList.toggle("syncing", !!isGoogleTasksSyncing);
 
   if (isGoogleTasksSyncing) {
-    btn.textContent = "🔄 Đang sync...";
+    btn.innerHTML = `${uxIcon("sync", 11)} Đang sync...`;
     btn.title = "Đang đồng bộ 2 chiều với Google Tasks...";
     return;
   }
   if (googleTasksStatus.connected) {
-    btn.textContent = "☁️ Google Tasks";
+    btn.innerHTML = `${uxIcon("cloud", 11)} Google Tasks`;
     const mailStr = googleTasksStatus.email ? ` (${googleTasksStatus.email})` : "";
     const syncStr = googleTasksStatus.last_sync ? `\nLần đồng bộ cuối: ${googleTasksStatus.last_sync}` : "";
     btn.title = `Đã liên kết Google Tasks${mailStr}${syncStr}\n• Bấm chuột trái để đồng bộ ngay\n• Bấm chuột phải để mở Cài đặt`;
   } else {
-    btn.textContent = "☁️ Liên kết";
+    btn.innerHTML = `${uxIcon("cloud", 11)} Liên kết`;
     btn.title = "Chưa liên kết Google Tasks\n• Bấm chuột trái để đăng nhập Google và đồng bộ 2 chiều\n• Bấm chuột phải để mở Cài đặt";
   }
 }
@@ -5107,15 +5203,15 @@ async function syncGoogleTasksNow(silent = true) {
       renderTodo();
       if (!silent) {
         const msg = (res.added_from_google || res.added_to_google || res.updated_count || res.deleted_count)
-          ? `☁️ Đã đồng bộ Google Tasks (+${res.added_from_google} về, +${res.added_to_google} lên)`
-          : "☁️ Google Tasks đã cập nhật mới nhất!";
+          ? `Đã đồng bộ Google Tasks (+${res.added_from_google} về, +${res.added_to_google} lên)`
+          : "Google Tasks đã cập nhật mới nhất!";
         showPetBubble(msg);
       }
     }
     return res;
   } catch (err) {
     if (!silent) {
-      showPetBubble(`⚠️ ${err}`);
+      showPetBubble(`Lỗi: ${err}`);
     }
     return null;
   } finally {
@@ -5129,13 +5225,20 @@ document.getElementById("btnTodoGoogleSync")?.addEventListener("click", async (e
   playTone("tick");
   if (!googleTasksStatus.connected) {
     if (isGoogleTasksSyncing) return;
+    const customCid = String(settings.googleClientId || "").trim();
+    const customCsec = String(settings.googleClientSecret || "").trim();
+    if (!googleTasksStatus.has_default_creds && !googleTasksStatus.client_id && (!customCid || !customCsec)) {
+      showPetBubble("Cần nạp client_secret.json trong Cài đặt → Lịch, Việc & Sức khỏe để liên kết Google Tasks");
+      invoke("open_settings_window").catch(() => {});
+      return;
+    }
     isGoogleTasksSyncing = true;
     updateGoogleSyncBadgeUI();
-    showPetBubble("🌐 Đang mở trình duyệt đăng nhập Google Tasks...");
+    showPetBubble("Đang mở trình duyệt đăng nhập Google Tasks...");
     try {
       const st = await invoke("google_tasks_start_auth", {
-        clientId: settings.googleClientId || null,
-        clientSecret: settings.googleClientSecret || null
+        clientId: customCid || null,
+        clientSecret: customCsec || null
       });
       if (st) {
         googleTasksStatus = Object.assign({}, googleTasksStatus, st);
@@ -5143,13 +5246,16 @@ document.getElementById("btnTodoGoogleSync")?.addEventListener("click", async (e
       isGoogleTasksSyncing = false;
       updateGoogleSyncBadgeUI();
       if (googleTasksStatus.connected) {
-        showPetBubble("✅ Đã liên kết Google Tasks! Đang đồng bộ...");
+        showPetBubble("Đã liên kết Google Tasks! Đang đồng bộ...");
         await syncGoogleTasksNow(false);
       }
     } catch (err) {
       isGoogleTasksSyncing = false;
       updateGoogleSyncBadgeUI();
-      showPetBubble(`❌ ${err}`);
+      showPetBubble(`Lỗi: ${err}`);
+      if (String(err || "").includes("Thiếu Client ID")) {
+        invoke("open_settings_window").catch(() => {});
+      }
     }
     return;
   }
@@ -5189,9 +5295,9 @@ function renderTodo() {
     const parsed = parseTodoSchedule(t.text);
     const row = document.createElement("div");
     row.className = "trow" + (t.done ? " done" : "");
-    const gsyncBadge = t.google_id ? '<span class="t-gsync" title="Đã đồng bộ với Google Tasks">☁</span>' : "";
+    const gsyncBadge = t.google_id ? `<span class="t-gsync" title="Đã đồng bộ với Google Tasks">${uxIcon("cloud", 11)}</span>` : "";
     const joinBtnHtml = parsed.meetingUrl ? '<button class="todo-join-btn" title="Tham gia phòng họp trực tuyến">Tham gia</button>' : "";
-    const syncTip = t.google_id ? "\n☁️ Đã đồng bộ với Google Tasks" : "";
+    const syncTip = t.google_id ? "\n• Đã đồng bộ với Google Tasks" : "";
     row.title = `${t.text}\n• Bấm vào dòng để đánh dấu xong · Bấm [×] để xóa${syncTip}`;
     row.innerHTML = `
       <span class="chk"><svg viewBox="0 0 10 10"><path d="m2 5.2 2 2 4-4.4"/></svg></span>
@@ -5230,8 +5336,8 @@ function renderTodo() {
         const allDone = todoList.length > 0 && todoList.every((item) => item.done);
         triggerPetExpression(
           allDone ? "love" : "starry",
-          allDone ? "💖" : "🌟",
-          allDone ? "Hoàn thành hết mọi việc rồi!! 💖" : "Xong 1 việc xuất sắc! 🌟",
+          allDone ? "heart" : "spark",
+          allDone ? "Hoàn thành hết mọi việc rồi!" : "Xong 1 việc xuất sắc!",
           2200
         );
       }
@@ -5273,14 +5379,14 @@ setInterval(() => {
     if (settings.todoStart !== false && curMins === parsed.startMins && t._notifiedStart !== todayKey) {
       t._notifiedStart = todayKey;
       playTone("chime");
-      triggerPetExpression("surprised", "⏰", `Đến giờ: ${parsed.displayText}!`, 4000);
-      document.getElementById("hudIconText").textContent = "📋";
+      triggerPetExpression("surprised", "clock", `Đến giờ: ${parsed.displayText}!`, 4000);
+      setHudIcon("clip");
       document.getElementById("hudTitle").textContent = parsed.displayText;
       document.getElementById("hudSub").textContent = `Bắt đầu công việc (${parsed.timeBadge})`;
       document.getElementById("hudRightVal").textContent = "Bắt đầu";
       document.getElementById("hudRingArc").style.strokeDashoffset = "0";
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("📋", parsed.displayText, `Bắt đầu công việc (${parsed.timeBadge})`, false);
+        pushAppNotification("clip", parsed.displayText, `Bắt đầu công việc (${parsed.timeBadge})`, false);
       }
       triggerPeek("bt", 4200);
     }
@@ -5292,14 +5398,14 @@ setInterval(() => {
     ) {
       t._notifiedEnd = todayKey;
       playTone("chime");
-      triggerPetExpression("starry", "✅", `Hết giờ: ${parsed.displayText}!`, 4000);
-      document.getElementById("hudIconText").textContent = "✅";
+      triggerPetExpression("starry", "check", `Hết giờ: ${parsed.displayText}!`, 4000);
+      setHudIcon("check");
       document.getElementById("hudTitle").textContent = parsed.displayText;
       document.getElementById("hudSub").textContent = "Đã hết thời gian dự kiến của công việc";
       document.getElementById("hudRightVal").textContent = "Xong?";
       document.getElementById("hudRingArc").style.strokeDashoffset = "0";
       if (typeof pushAppNotification === "function") {
-        pushAppNotification("✅", parsed.displayText, "Đã hết thời gian dự kiến của công việc", false);
+        pushAppNotification("check", parsed.displayText, "Đã hết thời gian dự kiến của công việc", false);
       }
       triggerPeek("bt", 4200);
     }
@@ -5959,7 +6065,7 @@ listen("island-action", (e) => {
     playTone("pet");
     triggerPetExpression(
       e.payload?.mood || "happy",
-      e.payload?.emote || "✨",
+      e.payload?.emote || "spark",
       e.payload?.text || "",
       2600
     );
@@ -6012,7 +6118,7 @@ function renderAiAttachments() {
       chip.appendChild(img);
     } else {
       const ico = document.createElement("span");
-      ico.textContent = "📄";
+      ico.innerHTML = uxIcon("file", 11);
       chip.appendChild(ico);
     }
     const nameSpan = document.createElement("span");
@@ -6023,7 +6129,7 @@ function renderAiAttachments() {
 
     const delBtn = document.createElement("span");
     delBtn.className = "chip-del";
-    delBtn.textContent = "✕";
+    delBtn.textContent = "×";
     delBtn.title = "Xóa tệp này";
     delBtn.onclick = (e) => {
       e.stopPropagation();
@@ -6090,7 +6196,7 @@ function syncAiControlsUI() {
   if (thinkBtn) {
     const info = AI_THINKING_LEVELS[lvl];
     thinkBtn.dataset.level = lvl;
-    thinkBtn.textContent = info.label;
+    thinkBtn.innerHTML = `${uxIcon(info.ico || "spark", 11)} ${escapeHtml(info.label)}`;
     thinkBtn.title = `Mức độ tư duy: ${info.label} (${info.desc}) • Bấm để đổi`;
   }
 }
@@ -6108,15 +6214,20 @@ function attachCopyButtonToBotMsg(botMsg, getRawText) {
   const copyBtn = document.createElement("button");
   copyBtn.className = "ai-copy-btn";
   copyBtn.title = "Sao chép câu trả lời";
-  copyBtn.textContent = "📋";
+  copyBtn.innerHTML = uxIcon("copy", 12);
   copyBtn.onclick = () => {
     const txt = typeof getRawText === "function" ? getRawText() : String(getRawText || "");
     navigator.clipboard.writeText(txt).then(() => {
-      copyBtn.textContent = "✓";
-      setTimeout(() => (copyBtn.textContent = "📋"), 1500);
+      copyBtn.innerHTML = uxIcon("check", 12);
+      setTimeout(() => { copyBtn.innerHTML = uxIcon("copy", 12); }, 1500);
     });
   };
   botMsg.appendChild(copyBtn);
+}
+
+/* Lucian UX/UI Prompt #453 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#453 */
+function buildAiThinkSummaryHtml(isDone) {
+  return `<span class="u453-ic" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.6c.8 5.3 5.1 9.6 10.4 10.4-5.3.8-9.6 5.1-10.4 10.4C11.2 17.1 6.9 12.8 1.6 12 6.9 11.2 11.2 6.9 12 1.6Z"/></svg></span><span class="u453-a">${isDone ? "Quá trình suy nghĩ" : "Đang suy nghĩ…"}</span><svg class="u453-cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>`;
 }
 
 function buildBotMessageDOM(answerText, reasoningText = "", isStreaming = false) {
@@ -6124,10 +6235,12 @@ function buildBotMessageDOM(answerText, reasoningText = "", isStreaming = false)
   botMsg.className = "ai-msg bot" + (isStreaming ? " streaming" : "");
 
   const thinkBox = document.createElement("details");
-  thinkBox.className = "ai-think-box";
+  const isDone = !isStreaming;
+  thinkBox.className = "ai-think-box" + (isDone ? " is-done" : "");
   if (!reasoningText) thinkBox.style.display = "none";
   const summary = document.createElement("summary");
-  summary.textContent = isStreaming ? "🧠 Đang suy nghĩ..." : "🧠 Quá trình suy nghĩ";
+  summary.dataset.done = isDone ? "1" : "0";
+  summary.innerHTML = buildAiThinkSummaryHtml(isDone);
   const thinkBody = document.createElement("div");
   thinkBody.className = "ai-think-body";
   thinkBody.textContent = reasoningText || "";
@@ -6187,7 +6300,7 @@ function clearAiChatHistory() {
   if (chatBody) {
     chatBody.innerHTML = `
       <div class="ai-msg bot" id="aiWelcomeMsg">
-        Đã làm mới hội thoại. Hãy đặt câu hỏi, bấm 📸 chụp cửa sổ (<code>Alt+S</code>) hoặc dùng <code>/calc</code> để tính nhanh!
+        Đã làm mới hội thoại. Hãy đặt câu hỏi, bấm chụp cửa sổ (<code>Alt+S</code>) hoặc dùng <code>/calc</code> để tính nhanh!
       </div>`;
   }
 }
@@ -6218,8 +6331,12 @@ listen("island-ai-stream", (e) => {
       if (effThink) {
         if (st.thinkBox.style.display !== "block") st.thinkBox.style.display = "block";
         if (st.thinkBody.textContent !== effThink) st.thinkBody.textContent = effThink;
-        const summary = done ? "🧠 Quá trình suy nghĩ" : "🧠 Đang suy nghĩ...";
-        if (st.summary.textContent !== summary) st.summary.textContent = summary;
+        st.thinkBox.classList.toggle("is-done", done);
+        const doneKey = done ? "1" : "0";
+        if (st.summary.dataset.done !== doneKey) {
+          st.summary.dataset.done = doneKey;
+          st.summary.innerHTML = buildAiThinkSummaryHtml(done);
+        }
       }
       if (st.renderedAnswer !== effAns || st.renderedDone !== done) {
         if (effAns) {
@@ -6275,7 +6392,7 @@ async function sendAiPrompt(customText = "") {
     fileAtts.forEach(f => {
       const b = document.createElement("span");
       b.className = "ai-msg-file-badge";
-      b.textContent = `📄 ${f.name} (${f.size})`;
+      b.innerHTML = `${uxIcon("file", 11)} ${escapeHtml(f.name)} (${escapeHtml(f.size)})`;
       filesWrap.appendChild(b);
     });
     userMsg.appendChild(filesWrap);
@@ -6293,7 +6410,7 @@ async function sendAiPrompt(customText = "") {
 
   aiChatHistory.push({
     role: "user",
-    text: prompt + (imgAtts.length ? ` [📷 ${imgAtts.length} ảnh]` : "") + (fileAtts.length ? ` [📄 ${fileAtts.length} tệp]` : "")
+    text: prompt + (imgAtts.length ? ` [${imgAtts.length} ảnh]` : "") + (fileAtts.length ? ` [${fileAtts.length} tệp]` : "")
   });
 
   const thinkingLvl = AI_THINKING_LEVELS[settings.aiThinkingLevel] ? settings.aiThinkingLevel : "high";
@@ -6315,7 +6432,7 @@ async function sendAiPrompt(customText = "") {
         const cleanExpr = mathMatch[2].replace(/\^/g, "**");
         const ans = Function(`'use strict'; return (${cleanExpr})`)();
         botMsg.className = "ai-msg bot";
-        botMsg.innerHTML = `🔢 <strong>Kết quả:</strong> ${ans}`;
+        botMsg.innerHTML = `<strong>Kết quả:</strong> ${ans}`;
         aiChatHistory.push({ role: "bot", text: `Kết quả: ${ans}`, reasoning: "" });
         saveAiHistoryState();
         chatBody.scrollTop = chatBody.scrollHeight;
@@ -6327,7 +6444,7 @@ async function sendAiPrompt(customText = "") {
       const raw = prompt.replace("/count ", "").trim();
       const words = raw ? raw.split(/\s+/).length : 0;
       botMsg.className = "ai-msg bot";
-      botMsg.innerHTML = `📊 Ký tự: <strong>${raw.length}</strong> | Từ: <strong>${words}</strong> | Dòng: <strong>${raw.split('\n').length}</strong>`;
+      botMsg.innerHTML = `Ký tự: <strong>${raw.length}</strong> | Từ: <strong>${words}</strong> | Dòng: <strong>${raw.split('\n').length}</strong>`;
       aiChatHistory.push({ role: "bot", text: `Ký tự: ${raw.length} | Từ: ${words}`, reasoning: "" });
       saveAiHistoryState();
       chatBody.scrollTop = chatBody.scrollHeight;
@@ -6387,7 +6504,9 @@ async function sendAiPrompt(customText = "") {
     botMsg.className = "ai-msg bot";
     if (finalThink) {
       domRefs.thinkBox.style.display = "block";
-      domRefs.summary.textContent = "🧠 Quá trình suy nghĩ";
+      domRefs.thinkBox.classList.add("is-done");
+      domRefs.summary.dataset.done = "1";
+      domRefs.summary.innerHTML = buildAiThinkSummaryHtml(true);
       domRefs.thinkBody.textContent = finalThink;
     } else {
       domRefs.thinkBox.style.display = "none";
@@ -6400,7 +6519,7 @@ async function sendAiPrompt(customText = "") {
     saveAiHistoryState();
   } catch (e) {
     botMsg.className = "ai-msg bot error";
-    botMsg.textContent = `❌ Lỗi: ${e}`;
+    botMsg.textContent = `Lỗi: ${e}`;
   } finally {
     if (aiActiveStream && aiActiveStream.reqId === reqId) {
       aiActiveStream = null;
@@ -6436,7 +6555,7 @@ function initAiAssistantUI() {
           });
           renderAiAttachments();
           playTone("pet");
-          showPetBubble("📸 Đã chụp cửa sổ vào AI!");
+          showPetBubble("Đã chụp cửa sổ vào AI!");
           inputEl?.focus();
         }
       } catch (err) {
@@ -6786,7 +6905,7 @@ function pushAppNotification(icon, title, sub = "", showPreview = true) {
   const now = new Date();
   const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   notifList.unshift({
-    icon: icon || "🔔",
+    icon: icon || "bell",
     title: title || "Thông báo",
     sub: sub || "",
     time: timeStr
@@ -6800,7 +6919,7 @@ function pushAppNotification(icon, title, sub = "", showPreview = true) {
   renderTodayPage();
 
   if (showPreview && settings.notificationPreview !== false && !isExpanded) {
-    document.getElementById("hudIconText").textContent = icon || "🔔";
+    setHudIcon(icon || "bell");
     document.getElementById("hudTitle").textContent = title || "Thông báo";
     document.getElementById("hudSub").textContent = sub || "Thông báo mới";
     document.getElementById("hudRightVal").textContent = timeStr;
@@ -6869,7 +6988,7 @@ function renderTodayPage() {
         const row = document.createElement("div");
         row.className = "today-agenda-item";
         row.innerHTML = `
-          <span class="today-agenda-time tabular">📅 ${escapeHtml(timeLbl)}</span>
+          <span class="today-agenda-time tabular">${uxIcon("calendar", 11)} ${escapeHtml(timeLbl)}</span>
           <span class="today-agenda-title">${escapeHtml(ev.title || "Sự kiện")}</span>
           ${ev.link ? '<button type="button" class="today-agenda-join" title="Mở liên kết cuộc họp">Tham gia</button>' : ""}
         `;
@@ -6901,7 +7020,7 @@ function renderTodayPage() {
 
   tasksEl.innerHTML = "";
   if (pending.length === 0) {
-    tasksEl.innerHTML = `<div class="today-notif-empty" style="padding:4px 0">🎉 Đã hoàn thành hết công việc hôm nay!</div>`;
+    tasksEl.innerHTML = `<div class="today-notif-empty" style="padding:4px 0">Đã hoàn thành hết công việc hôm nay!</div>`;
   } else {
     pending.slice(0, 4).forEach((item) => {
       const row = document.createElement("div");
@@ -6954,7 +7073,7 @@ function renderTodayPage() {
     item.className = "today-notif-item";
     item.title = "Bấm chuột phải để xóa thông báo này";
     item.innerHTML = `
-      <span class="today-notif-ico">${n.icon || "🔔"}</span>
+      <span class="today-notif-ico">${renderNotifIcon(n.icon, 13)}</span>
       <div class="today-notif-body">
         <div class="today-notif-title">${escapeHtml(n.title || "")}</div>
         <div class="today-notif-sub">${escapeHtml(n.sub || "")}</div>
@@ -6984,20 +7103,20 @@ function getMoonPhaseInfo(date = new Date()) {
   const frac = cyclePos / synodic;
   const illum = Math.round(((1 - Math.cos(frac * 2 * Math.PI)) / 2) * 100);
   let name = "Trăng mới";
-  let emoji = "🌑";
-  if (frac < 0.04 || frac > 0.96) { name = "Trăng mới (Sóc)"; emoji = "🌑"; }
-  else if (frac < 0.22) { name = "Trăng lưỡi liềm đầu tháng"; emoji = "🌒"; }
-  else if (frac < 0.28) { name = "Bán nguyệt đầu tháng"; emoji = "🌓"; }
-  else if (frac < 0.46) { name = "Trăng khuyết đầu tháng"; emoji = "🌔"; }
-  else if (frac < 0.54) { name = "Trăng tròn (Vọng)"; emoji = "🌕"; }
-  else if (frac < 0.72) { name = "Trăng khuyết cuối tháng"; emoji = "🌖"; }
-  else if (frac < 0.78) { name = "Bán nguyệt cuối tháng"; emoji = "🌗"; }
-  else { name = "Trăng lưỡi liềm cuối tháng"; emoji = "🌘"; }
-  return { name, emoji, illum, dayOfCycle: Math.max(1, Math.round(cyclePos)) };
+  let icon = "moonNew";
+  if (frac < 0.04 || frac > 0.96) { name = "Trăng mới (Sóc)"; icon = "moonNew"; }
+  else if (frac < 0.22) { name = "Trăng lưỡi liềm đầu tháng"; icon = "moonWax"; }
+  else if (frac < 0.28) { name = "Bán nguyệt đầu tháng"; icon = "moonWax"; }
+  else if (frac < 0.46) { name = "Trăng khuyết đầu tháng"; icon = "moonWax"; }
+  else if (frac < 0.54) { name = "Trăng tròn (Vọng)"; icon = "moonFull"; }
+  else if (frac < 0.72) { name = "Trăng khuyết cuối tháng"; icon = "moonWan"; }
+  else if (frac < 0.78) { name = "Bán nguyệt cuối tháng"; icon = "moonWan"; }
+  else { name = "Trăng lưỡi liềm cuối tháng"; icon = "moonWan"; }
+  return { name, icon, illum, dayOfCycle: Math.max(1, Math.round(cyclePos)) };
 }
 
 function formatCityTime(cityName) {
-  const cfg = WORLD_CITIES[cityName] || { tz: "Asia/Ho_Chi_Minh", label: cityName || "🇻🇳 Hà Nội (VN)" };
+  const cfg = WORLD_CITIES[cityName] || { tz: "Asia/Ho_Chi_Minh", label: cityName || "Hà Nội (VN)" };
   try {
     const now = new Date();
     const t = new Intl.DateTimeFormat("vi-VN", {
@@ -7038,7 +7157,7 @@ function buildWidgetHTML(type, side) {
     const nextTask = pending.length > 0 ? parseTodoSchedule(pending[0].text) : null;
     const nextLineText = nextTask
       ? `Tiếp: ${nextTask.displayText}${nextTask.timeBadge ? `, ${nextTask.timeBadge}` : ""}`
-      : "Đã hoàn thành hết việc hôm nay 🎉";
+      : "Đã hoàn thành hết việc hôm nay";
     return `
       <div class="nw-hdr"><span>THIS WEEK · TUẦN NÀY</span>${switchBtnHtml}</div>
       <div class="nw-week-grid">${cells}</div>
@@ -7131,7 +7250,7 @@ function buildWidgetHTML(type, side) {
       <div class="nw-wth-body">
         <div class="nw-wth-left">
           <div class="nw-wth-temp-row">
-            <span style="font-size:18px">${wInfo.icon}</span>
+            <span class="nw-wth-ico">${uxIcon(wInfo.icon, 18)}</span>
             <span class="nw-wth-temp">${tStr}</span>
           </div>
           <div class="nw-wth-cond">${escapeHtml(wInfo.desc)}</div>
@@ -7237,7 +7356,7 @@ function buildWidgetHTML(type, side) {
     return `
       <div class="nw-hdr"><span>MOON · MẶT TRĂNG</span>${switchBtnHtml}</div>
       <div class="nw-moon-row">
-        <span class="nw-moon-ico">${m.emoji}</span>
+        <span class="nw-moon-ico">${uxIcon(m.icon, 20)}</span>
         <div>
           <div style="font-size:12px;font-weight:800;color:#fff">${m.name}</div>
           <div class="nw-sub-line">Độ sáng: <b>${m.illum}%</b> · Ngày <b>${m.dayOfCycle}</b> ÂL</div>
@@ -7256,8 +7375,8 @@ function buildWidgetHTML(type, side) {
     const diffDays = Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 86400000));
     const pct = Math.max(8, Math.min(100, Math.round(((365 - Math.min(365, diffDays)) / 365) * 100)));
     return `
-      <div class="nw-hdr"><span>${ev.icon} ${escapeHtml(ev.name)}</span>${switchBtnHtml}</div>
-      <div class="nw-big-val">${diffDays === 0 ? "Hôm nay!" : diffDays} <span class="unit">${diffDays === 0 ? "🎉" : "ngày nữa"}</span></div>
+      <div class="nw-hdr"><span>${uxIcon(ev.icon || "calendar", 11)} ${escapeHtml(ev.name)}</span>${switchBtnHtml}</div>
+      <div class="nw-big-val">${diffDays === 0 ? "Hôm nay!" : diffDays} <span class="unit">${diffDays === 0 ? "Đúng ngày" : "ngày nữa"}</span></div>
       <div style="width:100%;height:4px;border-radius:99px;background:rgba(255,255,255,0.12);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:linear-gradient(90deg,#19b8ff,#a855f7)"></i></div>
       <div class="nw-sub-line">Mốc: <b>${String(ev.day).padStart(2, "0")}/${String(ev.month).padStart(2, "0")}/${target.getFullYear()}</b></div>
     `;
@@ -7388,7 +7507,9 @@ function renderPrayerPage() {
   if (progFillEl) progFillEl.style.width = `${Math.round(info.segProg * 100)}%`;
   if (pauseBtn) {
     pauseBtn.classList.toggle("on", !!settings.prayerPauseMedia);
-    pauseBtn.textContent = settings.prayerPauseMedia ? "⏸ Dừng nhạc: BẬT" : "⏸ Nhạc";
+    pauseBtn.innerHTML = settings.prayerPauseMedia
+      ? `${uxIcon("pause", 10)} Dừng nhạc: BẬT`
+      : `${uxIcon("pause", 10)} Nhạc`;
   }
 
   // Vẽ biểu đồ đường cong mặt trời SVG chuẩn Island 1.2.0 (Screenshot 1)
@@ -7504,7 +7625,7 @@ function checkPrayerSchedule(now = new Date()) {
       if (lastPrayerNotifiedKey !== k) {
         lastPrayerNotifiedKey = k;
         if (settings.prayerSound !== false) playTone("tick");
-        pushAppNotification("🕌", `Sắp đến giờ ${p.name}`, `Còn 15 phút nữa (${p.timeStr}) tại ${info.city}`, true);
+        pushAppNotification("clock", `Sắp đến giờ ${p.name}`, `Còn 15 phút nữa (${p.timeStr}) tại ${info.city}`, true);
       }
     }
     if (curMins === p.mins) {
@@ -7515,8 +7636,8 @@ function checkPrayerSchedule(now = new Date()) {
         if (settings.prayerPauseMedia && mediaState.playing) {
           invoke("media_control", { action: "play_pause", positionSecs: null }).catch(() => {});
         }
-        triggerPetExpression("starry", "🕌", `Đã đến giờ ${p.name} (${p.timeStr})`, 3500);
-        pushAppNotification("🕌", `Đến giờ cầu nguyện: ${p.name}`, `${p.timeStr} · ${info.city}`, true);
+        triggerPetExpression("starry", "spark", `Đã đến giờ ${p.name} (${p.timeStr})`, 3500);
+        pushAppNotification("spark", `Đến giờ cầu nguyện: ${p.name}`, `${p.timeStr} · ${info.city}`, true);
       }
     }
   });
@@ -7528,18 +7649,18 @@ function checkPrayerSchedule(now = new Date()) {
 function decodeWmoWeather(code, isDay = 1) {
   const c = Number(code) || 0;
   const day = isDay !== 0;
-  if (c === 0) return { icon: day ? "☀️" : "🌙", desc: day ? "Trời quang nắng đẹp" : "Đêm quang đãng", kind: day ? "sunny" : "night", severe: false };
-  if (c === 1) return { icon: day ? "🌤️" : "🌙", desc: day ? "Ít mây, nắng ấm" : "Đêm ít mây", kind: day ? "sunny" : "night", severe: false };
-  if (c === 2) return { icon: "⛅", desc: "Có mây rải rác", kind: day ? "cloudy" : "night", severe: false };
-  if (c === 3) return { icon: "☁️", desc: "Trời nhiều mây", kind: "cloudy", severe: false };
-  if (c === 45 || c === 48) return { icon: "🌫️", desc: "Sương mù mờ ảo", kind: "foggy", severe: false };
-  if (c >= 51 && c <= 57) return { icon: "🌦️", desc: "Mưa phùn nhẹ", kind: "rainy", severe: false };
-  if (c === 61 || c === 80) return { icon: "🌦️", desc: "Mưa rào rải rác", kind: "rainy", severe: false };
-  if (c === 63 || c === 81) return { icon: "🌧️", desc: "Mưa vừa", kind: "rainy", severe: true };
-  if (c === 65 || c === 82) return { icon: "🌧️", desc: "Mưa to nặng hạt", kind: "rainy", severe: true };
-  if (c >= 71 && c <= 77) return { icon: "❄️", desc: "Tuyết rơi", kind: "rainy", severe: true };
-  if (c >= 95) return { icon: "⛈️", desc: "Dông bão sấm sét", kind: "stormy", severe: true };
-  return { icon: day ? "⛅" : "🌙", desc: "Thời tiết ổn định", kind: day ? "cloudy" : "night", severe: false };
+  if (c === 0) return { icon: day ? "sun" : "moon", desc: day ? "Trời quang nắng đẹp" : "Đêm quang đãng", kind: day ? "sunny" : "night", severe: false };
+  if (c === 1) return { icon: day ? "cloudSun" : "moon", desc: day ? "Ít mây, nắng ấm" : "Đêm ít mây", kind: day ? "sunny" : "night", severe: false };
+  if (c === 2) return { icon: "cloudSun", desc: "Có mây rải rác", kind: day ? "cloudy" : "night", severe: false };
+  if (c === 3) return { icon: "cloud", desc: "Trời nhiều mây", kind: "cloudy", severe: false };
+  if (c === 45 || c === 48) return { icon: "fog", desc: "Sương mù mờ ảo", kind: "foggy", severe: false };
+  if (c >= 51 && c <= 57) return { icon: "rain", desc: "Mưa phùn nhẹ", kind: "rainy", severe: false };
+  if (c === 61 || c === 80) return { icon: "rain", desc: "Mưa rào rải rác", kind: "rainy", severe: false };
+  if (c === 63 || c === 81) return { icon: "rain", desc: "Mưa vừa", kind: "rainy", severe: true };
+  if (c === 65 || c === 82) return { icon: "rain", desc: "Mưa to nặng hạt", kind: "rainy", severe: true };
+  if (c >= 71 && c <= 77) return { icon: "snow", desc: "Tuyết rơi", kind: "rainy", severe: true };
+  if (c >= 95) return { icon: "storm", desc: "Dông bão sấm sét", kind: "stormy", severe: true };
+  return { icon: day ? "cloudSun" : "moon", desc: "Thời tiết ổn định", kind: day ? "cloudy" : "night", severe: false };
 }
 
 function formatTempVal(tempC, withUnit = false) {
@@ -7800,34 +7921,34 @@ function renderWeatherPage() {
 
   const wthThemeBtn = document.getElementById("btnWthThemeCycle");
   if (wthThemeBtn) {
-    wthThemeBtn.textContent = isAutoWth ? `🔄 ${effThemeObj.short}` : selThemeObj.short;
+    wthThemeBtn.innerHTML = isAutoWth ? `${uxIcon("sync", 11)} ${escapeHtml(effThemeObj.short)}` : escapeHtml(selThemeObj.short);
     wthThemeBtn.title = isAutoWth
       ? `Đang để Tự động theo thời tiết hiện tại (${cityLabel}: ${info.desc}, ${tempStr})\n→ Đã tự động bật chủ đề: ${effThemeObj.name}\n• Bấm chuột trái để chọn cố định 1 trong 13 chủ đề bầu trời\n• Bấm chuột phải để mở Cài đặt Thời tiết`
-      : `Theme Thời tiết cố định: ${selThemeObj.name}\n• Bấm chuột trái để đổi chủ đề (hoặc quay về 🔄 Tự động)\n• Bấm chuột phải để mở Cài đặt Thời tiết`;
+      : `Theme Thời tiết cố định: ${selThemeObj.name}\n• Bấm chuột trái để đổi chủ đề (hoặc quay về Tự động)\n• Bấm chuột phải để mở Cài đặt Thời tiết`;
   }
 
   // Cập nhật pill thời tiết trên thanh Header Dynamic Island
   const hdrBadge = document.getElementById("hdrWeatherBadge");
   if (hdrBadge) {
     hdrBadge.style.display = settings.weatherHeaderBadge === false ? "none" : "";
-    hdrBadge.textContent = `${info.icon} ${formatTempVal(weatherData.tempC, true)}`;
+    hdrBadge.innerHTML = `${uxIcon(info.icon, 12)} ${escapeHtml(formatTempVal(weatherData.tempC, true))}`;
     hdrBadge.title = `Thời tiết ${cityLabel}: ${info.desc} (${tempStr}) · Bấm để mở chi tiết`;
   }
 
   const cityBadge = document.getElementById("weatherCityBadge");
   if (cityBadge) {
     const isAutoGps = (settings.weatherCity || "Auto") === "Auto";
-    cityBadge.textContent = isAutoGps ? `📍 ${cityLabel}` : cityLabel;
+    cityBadge.innerHTML = isAutoGps ? `${uxIcon("pin", 11)} ${escapeHtml(cityLabel)}` : escapeHtml(cityLabel);
     const coordStr = Number.isFinite(weatherData.lat) && Number.isFinite(weatherData.lon)
       ? `${weatherData.lat.toFixed(3)}, ${weatherData.lon.toFixed(3)}`
       : "";
     cityBadge.title = isAutoGps
       ? `Vị trí GPS: ${weatherData.fullAddress || cityLabel}${coordStr ? ` (${coordStr})` : ""}\n• Bấm trái để cập nhật định vị GPS mới nhất\n• Bấm phải để mở Cài đặt Thời tiết`
-      : `Địa điểm đang chọn: ${cityLabel}\n• Bấm trái để đổi khu vực (có chế độ 📍 Tự động GPS)\n• Bấm phải để mở Cài đặt Thời tiết`;
+      : `Địa điểm đang chọn: ${cityLabel}\n• Bấm trái để đổi khu vực (có chế độ Tự động GPS)\n• Bấm phải để mở Cài đặt Thời tiết`;
   }
 
   const iconEl = document.getElementById("wthNowIcon");
-  if (iconEl) iconEl.textContent = info.icon;
+  if (iconEl) iconEl.innerHTML = uxIcon(info.icon, 28);
   const tempEl = document.getElementById("wthNowTemp");
   if (tempEl) tempEl.textContent = tempStr;
   const descEl = document.getElementById("wthNowDesc");
@@ -7855,7 +7976,7 @@ function renderWeatherPage() {
   if (mode === "hourly") {
     const items = (weatherData.hourly || []).slice(0, 6);
     while (items.length < 6) {
-      items.push({ label: `+${items.length * 2}g`, icon: "⛅", tempC: weatherData.tempC || 28, rainPct: 10 });
+      items.push({ label: `+${items.length * 2}g`, icon: "cloudSun", tempC: weatherData.tempC || 28, rainPct: 10 });
     }
     const temps = items.map((s) => Number(s.tempC) || 28);
     const minT = Math.min(...temps) - 1.5;
@@ -7864,7 +7985,7 @@ function renderWeatherPage() {
     const pts = items.map((s, i) => {
       const v = Number(s.tempC) || 28;
       const y = 41 - ((v - minT) / Math.max(1, maxT - minT)) * 22;
-      return { x: xs[i], y, tempText: formatTempVal(v, false), icon: s.icon || "⛅", label: i === 0 ? "Nay" : (s.label || "") };
+      return { x: xs[i], y, tempText: formatTempVal(v, false), icon: s.icon || "cloudSun", label: i === 0 ? "Nay" : (s.label || "") };
     });
 
     // Đường cong mượt qua 6 điểm
@@ -7882,7 +8003,7 @@ function renderWeatherPage() {
       <circle cx="${p.x}" cy="${p.y.toFixed(1)}" r="${i === 0 ? "3.4" : "2.4"}" fill="${i === 0 ? "#ffffff" : effThemeObj.c1}" stroke="${i === 0 ? effThemeObj.c1 : "none"}" stroke-width="1.6"/>
     `).join("");
 
-    const lblsHtml = pts.map((p, i) => `<span class="${i === 0 ? "now" : ""}">${p.icon} ${escapeHtml(p.label)}</span>`).join("");
+    const lblsHtml = pts.map((p, i) => `<span class="${i === 0 ? "now" : ""}">${uxIcon(p.icon, 11)} ${escapeHtml(p.label)}</span>`).join("");
 
     stageEl.innerHTML = `
       <svg class="wth-curve-svg" viewBox="0 0 230 52">
@@ -7912,7 +8033,7 @@ function renderWeatherPage() {
   if (mode === "rain") {
     const items = (weatherData.hourly || []).slice(0, 6);
     while (items.length < 6) {
-      items.push({ label: `+${items.length * 2}g`, icon: "🌦️", tempC: 28, rainPct: 20 });
+      items.push({ label: `+${items.length * 2}g`, icon: "rain", tempC: 28, rainPct: 20 });
     }
     const xs = [20, 56, 92, 128, 164, 200];
     const barsSvg = items.map((s, i) => {
@@ -7935,7 +8056,7 @@ function renderWeatherPage() {
             <stop offset="100%" stop-color="${effThemeObj.c2}"/>
           </linearGradient>
         </defs>
-        <text x="8" y="9" fill="rgba(255,255,255,0.62)" font-size="7.8" font-weight="700">🌅 Bình minh ${escapeHtml(weatherData.sunrise || "05:36")} · 🌇 Hoàng hôn ${escapeHtml(weatherData.sunset || "17:42")}</text>
+        <text x="8" y="9" fill="rgba(255,255,255,0.62)" font-size="7.8" font-weight="700">Bình minh ${escapeHtml(weatherData.sunrise || "05:36")} · Hoàng hôn ${escapeHtml(weatherData.sunset || "17:42")}</text>
         ${barsSvg}
       </svg>
       <div class="wth-curve-labels">${lblsHtml}</div>
@@ -7959,7 +8080,7 @@ function renderWeatherPage() {
     return `
       <div class="wth-day-row${idx === 0 ? " today" : ""}">
         <span class="wth-day-name">${escapeHtml(d.label || "")}</span>
-        <span style="text-align:center">${d.icon || "⛅"}</span>
+        <span style="text-align:center">${uxIcon(d.icon || "cloudSun", 13)}</span>
         <span class="wth-day-low">${formatTempVal(low, false)}</span>
         <div class="wth-range-track">
           <div class="wth-range-fill" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;background:linear-gradient(90deg,${effThemeObj.c1},${effThemeObj.c2},${effThemeObj.c3})"></div>
@@ -7976,7 +8097,7 @@ document.getElementById("weatherCityBadge")?.addEventListener("click", (e) => {
   e.stopPropagation();
   playTone("tick");
   if ((settings.weatherCity || "Auto") === "Auto") {
-    showPetBubble("📍 Đang cập nhật vị trí GPS...");
+    showPetBubble("Đang cập nhật vị trí GPS...");
     fetchWeatherLive(true);
     return;
   }
@@ -8026,7 +8147,7 @@ document.getElementById("btnWthThemeCycle")?.addEventListener("click", (e) => {
   playTone("tick");
   renderWeatherPage();
   saveSettingsState();
-  triggerPetExpression("starry", "🌤️", `Bầu trời: ${next.short}`, 1900);
+  triggerPetExpression("starry", "cloudSun", `Bầu trời: ${next.short}`, 1900);
 });
 
 document.getElementById("btnWthThemeCycle")?.addEventListener("contextmenu", (e) => {

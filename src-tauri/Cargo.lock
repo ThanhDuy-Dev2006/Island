@@ -1720,13 +1720,14 @@ dependencies = [
 
 [[package]]
 name = "island"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "webview2-com",
  "windows",
  "windows-collections",
  "windows-future",

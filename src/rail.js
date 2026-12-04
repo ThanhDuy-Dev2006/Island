@@ -7,6 +7,21 @@ const leftPill = document.getElementById("railLeftPill");
 const rightPill = document.getElementById("railRightPill");
 const railDrop = document.getElementById("railDrop");
 
+const RAIL_ICONS = {
+  island: `<rect x="3" y="7" width="18" height="10" rx="5" fill="currentColor" fill-opacity="0.14"/><circle cx="8.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M13 12h4"/>`,
+  wifi: `<path d="M2 8.82a15 15 0 0 1 20 0L12 19.5Z" fill="currentColor" fill-opacity="0.14" stroke="none"/><path d="M2 8.82a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M8.8 16a5.5 5.5 0 0 1 6.4 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>`,
+  battery: `<rect x="2.5" y="7" width="16.5" height="10" rx="2.2" fill="currentColor" fill-opacity="0.14"/><rect x="5" y="9.5" width="9" height="5" rx="0.8" fill="currentColor" stroke="none"/><path d="M21.5 10.5v3"/>`,
+  battery_charging: `<rect x="2.5" y="7" width="16.5" height="10" rx="2.2" fill="currentColor" fill-opacity="0.14"/><path d="M21.5 10.5v3"/><path d="M11.5 9l-2.5 3h3l-1.5 3"/>`,
+  search: `<circle cx="11" cy="11" r="6.5" fill="currentColor" fill-opacity="0.14"/><path d="M20 20l-4.2-4.2"/>`,
+  panel: `<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" fill-opacity="0.14"/><circle cx="15" cy="12" r="2" fill="currentColor" fill-opacity="0.14"/><circle cx="10" cy="18" r="2" fill="currentColor" fill-opacity="0.14"/>`,
+  check: `<path d="M5 13l4 4L19 7"/>`
+};
+
+function railIcon(name, cls = "rl-svg") {
+  const body = RAIL_ICONS[name] || "";
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
 let railSettings = {
   colorMode: "dark",
   accentColor: "auto",
@@ -46,7 +61,11 @@ function applyThemeAndPrefs() {
 function updateVisibility() {
   const beh = railSettings.railBehavior || "overlay";
   const show = beh !== "smart" || edgeVisible || mouseInside || !railDrop.hidden;
+  const wasHidden = railBar?.classList.contains("auto-hidden");
   railBar?.classList.toggle("auto-hidden", !show);
+  if (wasHidden && show) {
+    refreshForegroundMenu();
+  }
   scheduleSyncRects();
 }
 
@@ -231,7 +250,13 @@ document.getElementById("btnRailWifi")?.addEventListener("click", async (e) => {
       row.type = "button";
       row.className = "rail-drop-item";
       const lbl = document.createElement("span");
-      lbl.textContent = `${n.connected ? "✓ " : ""}${n.ssid || "(Ẩn)"}`;
+      lbl.className = "rail-wifi-lbl";
+      if (n.connected) {
+        lbl.innerHTML = `${railIcon("check")}<span></span>`;
+        lbl.lastChild.textContent = n.ssid || "(Ẩn)";
+      } else {
+        lbl.textContent = n.ssid || "(Ẩn)";
+      }
       const sig = document.createElement("span");
       sig.className = "accel";
       sig.textContent = `${n.signal}%`;
@@ -287,7 +312,7 @@ listen("island-hw", (e) => {
   const battEl = document.getElementById("railBattery");
   if (battEl && typeof hw.battery_pct === "number") {
     const pct = hw.battery_pct <= 100 ? hw.battery_pct : 100;
-    battEl.textContent = `${hw.is_charging ? "⚡" : "🔋"} ${pct}%`;
+    battEl.innerHTML = `${railIcon(hw.is_charging ? "battery_charging" : "battery")}<span>${pct}%</span>`;
   }
 }).catch(() => {});
 
@@ -310,5 +335,8 @@ window.addEventListener("resize", scheduleSyncRects);
   updateClock();
   refreshForegroundMenu();
   setInterval(updateClock, 10000);
-  setInterval(refreshForegroundMenu, 800);
+  setInterval(() => {
+    if (railBar?.classList.contains("auto-hidden")) return;
+    refreshForegroundMenu();
+  }, 800);
 })();

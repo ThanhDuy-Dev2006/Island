@@ -6,7 +6,7 @@
 
 **Native Dynamic Island & Desktop Shell Suite for Windows 10 / 11**
 
-[![Version](https://img.shields.io/badge/version-1.2.0-0a84ff?style=for-the-badge)](https://github.com/ThanhDuy-Dev2006/Island/releases)
+[![Version](https://img.shields.io/badge/version-1.2.1-0a84ff?style=for-the-badge)](https://github.com/ThanhDuy-Dev2006/Island/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4?style=for-the-badge&logo=windows)](https://github.com/ThanhDuy-Dev2006/Island)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-ffc131?style=for-the-badge&logo=tauri&logoColor=111)](https://v2.tauri.app/)
 [![Rust Core](https://img.shields.io/badge/Rust-Win32%20%2F%20COM%20%2F%20WASAPI-dea584?style=for-the-badge&logo=rust&logoColor=111)](https://www.rust-lang.org/)
@@ -34,14 +34,21 @@
 
 ## Download
 
-Ready to use **Island v1.2.0** immediately on **Windows 10 / 11 (x64)** without compiling from source? Download either package directly from GitHub Releases:
+Ready to use **Island v1.2.1** immediately on **Windows 10 / 11 (x64)** without compiling from source? Download either package directly from GitHub Releases:
 
 | Package | Direct Download | Best For |
 | :--- | :--- | :--- |
-| **Windows x64 Installer (Recommended)** | [**Island_1.2.0_x64-setup.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/Island_1.2.0_x64-setup.exe) | Guided NSIS setup with Start Menu shortcut, clean uninstall & optional Windows startup |
+| **Windows x64 Installer (Recommended)** | [**Island_1.2.1_x64-setup.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/Island_1.2.1_x64-setup.exe) | Guided NSIS setup with Start Menu shortcut, clean uninstall & optional Windows startup |
 | **Windows x64 Portable (No Install)** | [**island.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/island.exe) | Instant launch from any folder (stores preferences beside the executable or in `%APPDATA%\Island`) |
 
-- Browse release notes & SHA-256 checksums: [GitHub Releases (`v1.2.0`)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.2.0)
+- Browse release notes & SHA-256 checksums: [GitHub Releases (`v1.2.1`)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.2.1)
+
+> [!TIP]
+> **What's New in v1.2.1:**
+> - **Pure Monochrome SVG UI & Smooth Micro-Interactions:** Replaced all 802 legacy emoji icons across every window with crisp custom SVGs and added spring switches, sliding segmented controls, stacked toasts, and AI thinking indicators.
+> - **Deep WebView2 Memory & Core Optimization:** Cut WebView2 private memory by ~35.6% (Renderer working set down ~73.7%) via `SetMemoryUsageTargetLevel(LOW)`, single-renderer limits, idle overlay reclamation, selective widget ticks, LRU icon caching, and 0 compiler warnings.
+> - **Redesigned Quick Panel & Desktop Widgets:** 3-tier Bento Quick Panel (`408×676`), 3 widget styles (`Original` / `Crystal` / `Obsidian`), `S`/`M`/`L` sizing, per-widget customizer, hover-only action buttons, and Dynamic Island downscaling down to `55%`.
+> - **Autostart & Google Tasks OAuth Reliability:** Fixed Windows `Run` verbatim `\\?\` path normalization + `StartupApproved` reconciliation, multi-source OAuth credential resolution, and collapsible Settings UI.
 
 > [!NOTE]
 > Open-source builds are not Authenticode-signed. If Microsoft Defender SmartScreen prompts on first launch, click **More info → Run anyway**.
@@ -170,7 +177,7 @@ npm run tauri build
 
 Compiled outputs:
 - Standalone binary: `src-tauri/target/release/island.exe`
-- Windows x64 installer: `src-tauri/target/release/bundle/nsis/Island_1.2.0_x64-setup.exe`
+- Windows x64 installer: `src-tauri/target/release/bundle/nsis/Island_1.2.1_x64-setup.exe`
 
 > [!TIP]
 > You can download pre-built binaries directly from the [GitHub Releases](https://github.com/ThanhDuy-Dev2006/Island/releases) page once published, and check for updates directly inside **Settings → About**.
@@ -207,7 +214,7 @@ Source releases intentionally ship **without embedded OAuth credentials**. You c
 
 ```text
 Island/
-├── package.json                  # Tauri CLI scripts (v1.2.0, zero frontend bundler)
+├── package.json                  # Tauri CLI scripts (v1.2.1, zero frontend bundler)
 ├── README.md                     # Documentation (English)
 ├── README.vi.md                  # Documentation (Tiếng Việt)
 ├── src/                          # WebView2 Vanilla HTML / CSS / JS frontend

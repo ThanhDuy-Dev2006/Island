@@ -13,24 +13,100 @@
     <div id="widgetsCanvas"></div>
 
     <!-- Menu chuột phải widget -->
-    <div class="dw-ctx glass-surface anim-pop" id="widgetCtxMenu" hidden></div>
+    <div class="dw-ctx glass-surface anim-pop" id="widgetCtxMenu" hidden role="menu" aria-label="Tùy chọn Widget"></div>
 
-    <!-- Ngăn kéo Thư viện Widget -->
+    <!-- Ngăn kéo Thư viện & Quản lý Widget -->
     <aside class="dw-gallery glass-surface anim-pop" id="widgetGallery" hidden aria-label="Thư viện Desktop Widgets">
       <div class="dwg-hdr">
-        <span>🧱 Thư viện Widgets</span>
-        <button type="button" class="dw-close-btn" id="btnCloseGallery" title="Đóng">✕</button>
+        <div class="dwg-hdr-title">
+          <span class="dwg-hdr-ico" aria-hidden="true">
+            <svg class="dw-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" fill-opacity="0.16"/>
+              <rect x="13" y="3" width="8" height="8" rx="2"/>
+              <rect x="3" y="13" width="8" height="8" rx="2"/>
+              <rect x="13" y="13" width="8" height="8" rx="2" fill="currentColor" fill-opacity="0.16"/>
+            </svg>
+          </span>
+          <span>Thư viện Widgets</span>
+        </div>
+        <button type="button" class="dw-close-btn" id="btnCloseGallery" title="Đóng" aria-label="Đóng thư viện Widgets">
+          <svg class="dw-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
       </div>
-      <div class="dwg-sub">Bấm vào widget bất kỳ để ghim lên Desktop (Kéo để di chuyển theo lưới 16px)</div>
-      <div class="dwg-list" id="widgetGalleryList"></div>
+      <div class="dwg-sub">Kéo thẻ để sắp xếp theo lưới 16px. Bấm nút sửa hoặc xóa trực tiếp trên từng widget.</div>
+
+      <div class="dwg-scroll">
+        <div class="dwg-sec" id="dwgActiveSection">
+          <div class="dwg-sec-hdr">
+            <span class="dwg-sec-title">Đang ghim <b class="dwg-count-pill tabular" id="dwgActiveCount">0</b></span>
+            <button type="button" class="dwg-clear-btn" id="btnClearAllWidgets" hidden>Xóa tất cả</button>
+          </div>
+          <div class="dwg-active-list" id="widgetActiveList"></div>
+        </div>
+
+        <div class="dwg-sec">
+          <div class="dwg-sec-hdr">
+            <span class="dwg-sec-title">Thêm Widget mới (7 loại)</span>
+          </div>
+          <div class="dwg-list" id="widgetGalleryList"></div>
+        </div>
+      </div>
     </aside>
+
+    <!-- Trình chỉnh sửa từng Widget -->
+    <section class="dw-editor glass-surface anim-pop" id="widgetEditor" hidden aria-label="Chỉnh sửa Widget">
+      <div class="dwe-hdr">
+        <div class="dwe-hdr-title">
+          <span class="dwg-hdr-ico" aria-hidden="true">
+            <svg class="dw-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" fill="currentColor" fill-opacity="0.16"/>
+            </svg>
+          </span>
+          <span id="wEdTitle">Chỉnh sửa Widget</span>
+        </div>
+        <button type="button" class="dw-close-btn" id="btnCloseEditor" title="Đóng" aria-label="Đóng trình chỉnh sửa">
+          <svg class="dw-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dwe-body" id="wEdBody"></div>
+      <div class="dwe-foot">
+        <button type="button" class="dwe-btn danger" id="btnEdDelete">
+          <svg class="dw-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/>
+          </svg>
+          <span>Xóa widget</span>
+        </button>
+        <button type="button" class="dwe-btn primary" id="btnEdDone">Xong</button>
+      </div>
+    </section>
+
+    <!-- Thông báo hoàn tác xóa -->
+    <div class="dw-toast glass-surface anim-pop" id="widgetToast" hidden role="status" aria-live="polite">
+      <span id="widgetToastMsg">Đã xóa widget</span>
+      <button type="button" class="dw-toast-undo" id="btnWidgetUndo">Hoàn tác</button>
+    </div>
   </div>
 
   <!-- SCENE WORKSPACE STRIP (?view=scene) -->
   <aside class="scene-strip glass-surface" id="sceneStage" hidden aria-label="Scene Workspace">
     <div class="sc-acts">
-      <button type="button" class="sc-btn" id="btnSceneTuck" title="Cất hết cửa sổ vào cạnh trái">◧ Cất hết</button>
-      <button type="button" class="sc-btn" id="btnSceneRestore" title="Khôi phục tất cả cửa sổ">↺ Hiện lại</button>
+      <button type="button" class="sc-btn" id="btnSceneTuck" title="Cất hết cửa sổ vào cạnh trái">
+        <svg class="dw-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16" fill="currentColor" fill-opacity="0.16"/><path d="m16 9-3 3 3 3"/>
+        </svg>
+        <span>Cất hết</span>
+      </button>
+      <button type="button" class="sc-btn" id="btnSceneRestore" title="Khôi phục tất cả cửa sổ">
+        <svg class="dw-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+        </svg>
+        <span>Hiện lại</span>
+      </button>
     </div>
     <div class="sc-cards" id="sceneCards"></div>
   </aside>

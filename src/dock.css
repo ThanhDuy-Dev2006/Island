@@ -193,6 +193,9 @@ body {
   font-size: 10px;
   cursor: pointer;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .dp-btn.danger:hover {
   background: rgba(239, 68, 68, 0.85);
@@ -237,6 +240,11 @@ body {
   font-size: 12px;
   font-weight: 700;
 }
+.ddl-hdr-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
 .ddl-list {
   display: flex;
   flex-direction: column;
@@ -255,6 +263,13 @@ body {
 }
 .ddl-row:hover {
   background: var(--card-bg-hover);
+}
+.ddl-row-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-muted);
+  flex: none;
 }
 .ddl-row-name {
   flex: 1;
@@ -285,6 +300,15 @@ body {
   padding: 6px 10px;
   border-radius: 8px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ctx-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 .ctx-btn:hover {
   background: var(--accent);
@@ -296,4 +320,23 @@ body {
 .ctx-btn.danger:hover {
   background: #ef4444;
   color: #fff;
+}
+
+.dk-svg {
+  width: 58%;
+  height: 58%;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.dk-svg-sm {
+  width: 13px;
+  height: 13px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.dp-btn .dk-svg-sm {
+  width: 11px;
+  height: 11px;
 }

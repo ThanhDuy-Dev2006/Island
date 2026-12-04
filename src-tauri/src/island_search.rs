@@ -35,6 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 // ============================================================
 // 1. FUZZY SEARCH SCORING & MATH EVALUATOR
 // ============================================================
+#[cfg(test)]
 pub fn fuzzy_score(query: &str, name: &str) -> Option<u32> {
     let q: Vec<char> = query.trim().to_lowercase().chars().collect();
     if q.is_empty() {
@@ -78,6 +79,7 @@ pub fn fuzzy_score(query: &str, name: &str) -> Option<u32> {
     (qi == q.len()).then(|| 400u32.saturating_sub(gaps.min(300)))
 }
 
+#[cfg(test)]
 pub fn eval_math(expr: &str) -> Option<f64> {
     let s: Vec<char> = expr
         .chars()
@@ -100,11 +102,13 @@ pub fn eval_math(expr: &str) -> Option<f64> {
     (p.i == s.len() && v.is_finite()).then_some(v)
 }
 
+#[cfg(test)]
 struct Parser<'a> {
     s: &'a [char],
     i: usize,
 }
 
+#[cfg(test)]
 impl Parser<'_> {
     fn peek(&self) -> Option<char> {
         self.s.get(self.i).copied()
@@ -178,6 +182,7 @@ impl Parser<'_> {
     }
 }
 
+#[cfg(test)]
 pub fn format_number(v: f64) -> String {
     if v.fract() == 0.0 && v.abs() < 1e15 {
         return format!("{}", v as i64);
