@@ -49,7 +49,7 @@
         <button type="button" class="ov-chip-btn" id="btnQpResetLayout">Khôi phục mặc định</button>
       </div>
 
-      <!-- Thanh chỉnh Sáng & Âm lượng -->
+      <!-- Thanh chỉnh Sáng & Âm lượng (Lucian #017) -->
       <div class="qp-sliders">
         <div class="qp-slider-card">
           <div class="qp-sl-top">
@@ -63,7 +63,10 @@
             <span class="qp-sl-badge" id="qpBrightMode">WMI</span>
             <b class="tabular" id="qpBrightVal">100%</b>
           </div>
-          <input type="range" class="glass-slider" id="slQpBright" min="5" max="100" value="100" style="--val: 95%" aria-label="Độ sáng màn hình" />
+          <div class="qp-sl-wrap">
+            <span class="u017-bubble tabular" aria-hidden="true">100%</span>
+            <input type="range" class="glass-slider" id="slQpBright" min="5" max="100" value="100" style="--val: 95%" aria-label="Độ sáng màn hình" />
+          </div>
         </div>
 
         <div class="qp-slider-card">
@@ -76,10 +79,15 @@
             </button>
             <span class="qp-sl-label">Âm lượng</span>
             <button type="button" class="qp-sl-dev" id="qpAudioDevName" title="Bấm để chọn thiết bị âm thanh">Loa mặc định</button>
+            <button type="button" class="ov-chip-btn qp-mixer-btn" id="btnQpMixer" title="Âm lượng từng ứng dụng">Mixer</button>
             <b class="tabular" id="qpVolVal">50%</b>
           </div>
-          <input type="range" class="glass-slider" id="slQpVol" min="0" max="100" value="50" style="--val: 50%" aria-label="Âm lượng hệ thống" />
+          <div class="qp-sl-wrap">
+            <span class="u017-bubble tabular" aria-hidden="true">50%</span>
+            <input type="range" class="glass-slider" id="slQpVol" min="0" max="100" value="50" style="--val: 50%" aria-label="Âm lượng hệ thống" />
+          </div>
           <div class="qp-audio-outputs" id="qpAudioOutputs" hidden></div>
+          <div class="qp-mixer-list" id="qpMixerList" hidden></div>
         </div>
       </div>
 
@@ -169,6 +177,7 @@
         <button type="button" class="qs-tab" data-tab="files">Tệp &amp; Gần đây <kbd>Ctrl+2</kbd></button>
         <button type="button" class="qs-tab" data-tab="actions">Hành động &amp; Tính <kbd>Ctrl+3</kbd></button>
         <button type="button" class="qs-tab" data-tab="clipboard">Clipboard <kbd>Ctrl+4</kbd></button>
+        <button type="button" class="qs-tab" data-tab="todos">Việc làm <kbd>Ctrl+5</kbd></button>
       </div>
 
       <!-- Máy tính nhanh trực tiếp -->
@@ -198,7 +207,7 @@
       </div>
 
       <footer class="qs-foot">
-        <span>↑↓ Di chuyển · Enter Mở/Chép · Ctrl+1..4 Đổi tab</span>
+        <span>↑↓ Di chuyển · Enter Mở/Chép · Ctrl+1..5 Đổi tab</span>
         <span id="qsCount">0 mục</span>
       </footer>
     </section>

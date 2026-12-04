@@ -238,6 +238,8 @@ let sysStats = {
 
 // Khởi tạo sớm toàn bộ trạng thái để tránh lỗi Temporal Dead Zone (TDZ)
 let isAiResizing = false;
+let isFullscreenHidden = false;
+let u459PopTimer = null;
 let mediaState = {
   hasSession: false,
   playing: false,
@@ -379,7 +381,7 @@ function renderNotifIcon(iconKey, size = 13) {
 }
 
 let notifList = [
-  { icon: "spark", title: "Chào mừng đến với Island 1.2.1", sub: "Tai thỏ thông minh đã sẵn sàng đồng hành cùng bạn", time: "Hôm nay" }
+  { icon: "spark", title: "Chào mừng đến với Island 1.3.0", sub: "Tai thỏ thông minh đã sẵn sàng đồng hành cùng bạn", time: "Hôm nay" }
 ];
 let unreadNotifCount = 0;
 
@@ -1357,6 +1359,28 @@ function showState(s, slideDir = 0) {
   if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
   syncNotchBounds(s);
 
+  if (prev && prev !== s && !settings.reduceEffects && !settings.fastAnim) {
+    const prevDim = getDimensionsForState(prev);
+    const nextDim = getDimensionsForState(s);
+    const shouldPop =
+      s === "capsule" ||
+      prev === "capsule" ||
+      s === "bt" ||
+      s === "charge" ||
+      prevDim.exp !== nextDim.exp;
+    if (shouldPop && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      mn.classList.remove("u459-pop");
+      clearTimeout(u459PopTimer);
+      requestAnimationFrame(() => {
+        if (!mn) return;
+        mn.classList.add("u459-pop");
+        u459PopTimer = setTimeout(() => {
+          mn?.classList.remove("u459-pop");
+        }, 460);
+      });
+    }
+  }
+
   if (s === "music" || s === "lyrics" || s === "mini-lyrics") {
     updateMediaProgressUI();
     if (s === "music" || s === "lyrics") {
@@ -1917,7 +1941,7 @@ function drawMusicVisualizerCanvas(energy, phase) {
 
 function updateLiveAudioPeak(peakPct) {
   const allowVis = settings.audioVisualizer !== false && !settings.reduceEffects && (mediaState.playing || peakPct > 4);
-  if (!allowVis || document.hidden) {
+  if (!allowVis || document.hidden || isFullscreenHidden) {
     targetAudioPeak = 0;
     if (mn.classList.contains("live-audio-peak")) {
       mn.classList.remove("live-audio-peak");
@@ -1937,7 +1961,7 @@ function updateLiveAudioPeak(peakPct) {
 
 function stepAudioVisualizerRAF() {
   audioVisRaf = null;
-  if (settings.audioVisualizer === false || settings.reduceEffects || document.hidden) {
+  if (settings.audioVisualizer === false || settings.reduceEffects || document.hidden || isFullscreenHidden) {
     mn.classList.remove("live-audio-peak");
     drawMusicVisualizerCanvas(0, audioPeakPhase);
     return;
@@ -1980,7 +2004,14 @@ async function pollHardwareTick() {
 
 // Lắng nghe sự kiện trực tiếp từ Rust (0% CPU khi nghỉ) + kiểm tra dự phòng mỗi 6 giây cho cửa sổ chính
 listen("island-hw", (e) => {
-  if (e?.payload) processHardwareTick(e.payload);
+  const p = e?.payload;
+  if (!p) return;
+  const wasHidden = isFullscreenHidden;
+  isFullscreenHidden = Boolean(p.fullscreen_hidden);
+  if (wasHidden && !isFullscreenHidden) {
+    scheduleMediaPoll(true);
+  }
+  processHardwareTick(p);
 }).catch(() => {});
 
 // Watchdog nhẹ kiểm tra mỗi 500ms khi tai thỏ đang mở rộng để đảm bảo luôn tự đóng an toàn (0% CPU khi thu gọn)
@@ -2643,7 +2674,8 @@ mn.addEventListener("pointermove", (e) => {
 });
 
 setInterval(() => {
-  // Khi đang ngủ và không phát nhạc, bỏ qua cập nhật DOM để CPU nghỉ hoàn toàn (0.0%)
+  // Khi đang ngủ hoặc ẩn toàn màn hình và không phát nhạc, bỏ qua cập nhật DOM để CPU nghỉ hoàn toàn (0.0%)
+  if (isFullscreenHidden) return;
   if (idleTicks > 6 && !mediaState.playing && !pomoRunning && !isExpanded && !activeTempMood) {
     return;
   }
@@ -3139,6 +3171,8 @@ function renderMediaUI() {
   document.getElementById("bothBars")?.classList.toggle("paused", isPaused);
   document.getElementById("hdrBars")?.classList.toggle("paused", isPaused);
   document.getElementById("miniLyrBars")?.classList.toggle("paused", isPaused);
+  document.querySelector(".l-music")?.classList.toggle("is-playing", !isPaused);
+  document.querySelector(".l-lyrics")?.classList.toggle("is-playing", !isPaused);
 
   if (lastRenderedPlayState !== !isPaused) {
     lastRenderedPlayState = !isPaused;
@@ -3301,6 +3335,7 @@ document.getElementById("musicRemain").addEventListener("click", (e) => {
 });
 
 async function pollSystemMedia() {
+  if (isFullscreenHidden === true) return;
   if (isPollingMedia) return;
   isPollingMedia = true;
   try {
@@ -3405,7 +3440,7 @@ async function pollSystemMedia() {
 
 function getMediaPollIntervalMs() {
   if (myWindowLabel !== "main") return 2500;
-  if (document.hidden) return 3000;
+  if (document.hidden || isFullscreenHidden) return 3000;
   const mode = settings.perfMode || "balanced";
   if (mode === "ultra") return mediaState.playing ? 450 : 1200;
   if (mode === "eco") return mediaState.playing ? 1200 : 2500;
@@ -3428,7 +3463,7 @@ setInterval(() => {
   const now = performance.now();
   const dtSec = (now - lastMediaTickMs) / 1000;
   lastMediaTickMs = now;
-  if (document.hidden) return;
+  if (document.hidden || isFullscreenHidden) return;
 
   if (mediaState.hasSession && mediaState.playing && dtSec > 0 && dtSec < 2.5) {
     if (mediaState.dur <= 0 || mediaState.pos < mediaState.dur) {

@@ -1,5 +1,5 @@
 // ============================================================
-// CỬA SỔ CÀI ĐẶT ISLAND v1.2.1 (GỌN RÀNG · TRỰC QUAN)
+// CỬA SỔ CÀI ĐẶT ISLAND v1.3.0 (GỌN RÀNG · TRỰC QUAN)
 // ============================================================
 const T = window.__TAURI__ || {};
 const invoke = T.core?.invoke || (async () => null);
@@ -218,7 +218,7 @@ const PAGES = [
 ];
 
 const BOTTOM_PAGES = [
-  { id: "about", label: "Giới thiệu", sub: "Thông tin phiên bản Island 1.2.1, kiến trúc hệ thống & cập nhật", icon: "about", color: "#636366" }
+  { id: "about", label: "Giới thiệu", sub: "Thông tin phiên bản Island 1.3.0, kiến trúc hệ thống & cập nhật", icon: "about", color: "#636366" }
 ];
 
 // ------------------------------------------------------------
@@ -368,13 +368,13 @@ function wireToastRegion(rg) {
   });
 }
 
-function toast(msg) {
+function toast(msg, kind = "") {
   const rg = document.getElementById("toast");
   if (!rg) return;
   wireToastRegion(rg);
   const raw = String(msg || "").trim();
-  const isErr = /[\u274C]|thất bại|không thể|thiếu client/i.test(raw) || /^lỗi\b/i.test(raw);
-  const isWarn = !isErr && /[\u26A0]|chưa có|cảnh báo|hãy /i.test(raw);
+  const isErr = kind === "err" || kind === "error" || /[\u274C]|thất bại|không thể|thiếu client/i.test(raw) || /^lỗi\b/i.test(raw);
+  const isWarn = !isErr && (kind === "warn" || /[\u26A0]|chưa có|cảnh báo|hãy /i.test(raw));
   const cleanText = raw.replace(/^[\u2705\u274C\u26A0\uFE0F\u23F3\u2714\u2713\u{1F504}\u2022]\s*/u, "").trim() || raw;
 
   const node = document.createElement("div");
@@ -1515,6 +1515,105 @@ const RENDER = {
     actWrap.append(btnPlay, btnStop);
     testRow.appendChild(actWrap);
 
+    const backupRow = el("div", "row col backup-row");
+    backupRow.dataset.search = "sao luu backup khoi phuc restore xuat nhap json";
+    backupRow.appendChild(rowText(
+      "Sao lưu & Khôi phục cấu hình",
+      "Xuất hoặc khôi phục toàn bộ thiết lập cá nhân hóa chỉ với một tệp JSON duy nhất"
+    ));
+    const backupNote = el(
+      "div",
+      "backup-note",
+      `${uxSvg("shield", 13)}<span>Bao gồm: cài đặt hệ thống, Desktop Widgets, ghim ứng dụng, bố cục Quick Panel, việc cần làm, nhắc uống nước & Pomodoro (tuyệt đối không xuất token Google OAuth riêng tư).</span>`
+    );
+    const backupActions = el("div", "backup-actions");
+    const btnExportBackup = el("button", "btn primary", `${uxSvg("upload", 13)}<span>Xuất tệp sao lưu (.json)</span>`);
+    const btnImportBackup = el("button", "btn", `${uxSvg("download", 13)}<span>Khôi phục từ tệp (.json)</span>`);
+    const backupFileInput = el("input");
+    backupFileInput.type = "file";
+    backupFileInput.accept = ".json,application/json";
+    backupFileInput.style.display = "none";
+
+    btnExportBackup.addEventListener("click", async () => {
+      try {
+        await flushPendingSave();
+        const res = await invoke("export_backup_json");
+        const jsonStr = typeof res === "string" ? res : JSON.stringify(res, null, 2);
+        if (!jsonStr || !jsonStr.trim()) throw new Error("Empty backup");
+        const d = new Date();
+        const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+        const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `island-backup-${ymd}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+        toast("Đã xuất tệp sao lưu cấu hình");
+      } catch (_) {
+        toast("Không thể xuất tệp sao lưu cấu hình!", "err");
+      }
+    });
+
+    btnImportBackup.addEventListener("click", () => {
+      backupFileInput.click();
+    });
+
+    backupFileInput.addEventListener("change", async () => {
+      const file = backupFileInput.files?.[0];
+      if (!file) return;
+      try {
+        const rawJson = await file.text();
+        if (!rawJson || !rawJson.trim()) {
+          toast("Tệp sao lưu JSON rỗng hoặc không hợp lệ!", "err");
+          return;
+        }
+        const parsedCheck = JSON.parse(rawJson);
+        if (!parsedCheck || typeof parsedCheck !== "object") {
+          toast("Tệp sao lưu JSON không đúng định dạng!", "err");
+          return;
+        }
+        const res = await invoke("import_backup_json", { rawJson });
+        const count = typeof res === "number"
+          ? res
+          : Number(res?.count ?? res?.restored ?? res?.restored_count ?? 0);
+        if (!Number.isFinite(count) || count <= 0) {
+          toast("Không tìm thấy dữ liệu hợp lệ trong tệp sao lưu!", "err");
+          return;
+        }
+        try {
+          const rawSet = await invoke("load_data_file", { filename: "settings.txt" });
+          if (rawSet) {
+            const parsedSet = JSON.parse(rawSet);
+            if (parsedSet && typeof parsedSet === "object") {
+              S = { ...DEFAULTS, ...parsedSet };
+            }
+          }
+        } catch (_) {}
+        try {
+          const rawWth = await invoke("load_data_file", { filename: "weather.txt" });
+          if (rawWth && rawWth.trim().startsWith("{")) {
+            const parsedWth = JSON.parse(rawWth);
+            if (parsedWth && typeof parsedWth === "object") Object.assign(weatherInfo, parsedWth);
+          }
+        } catch (_) {}
+        applySettingsWindowTheme();
+        emit("island-settings", { settings: S, changed: "restore" }).catch(() => {});
+        emit("island-settings-sync", { settings: S, weather: weatherInfo }).catch(() => {});
+        renderPage();
+        toast("Đã khôi phục " + count + " tệp cấu hình!");
+      } catch (_) {
+        toast("Tệp sao lưu JSON không hợp lệ hoặc bị hỏng!", "err");
+      } finally {
+        backupFileInput.value = "";
+      }
+    });
+
+    backupActions.append(btnExportBackup, btnImportBackup, backupFileInput);
+    backupRow.append(backupNote, backupActions);
+
     p.append(
       sectionLabel("Hệ thống & Hiệu năng"),
       card(
@@ -1549,6 +1648,8 @@ const RENDER = {
         }),
         ramRow
       ),
+      sectionLabel("Sao lưu & Khôi phục cấu hình"),
+      card(backupRow),
       sectionLabel("Bật / Ẩn các trang trên Dynamic Island"),
       pagesCard,
       sectionLabel("Âm thanh & Chuông hẹn giờ"),
@@ -2546,18 +2647,18 @@ const RENDER = {
     top.innerHTML = `
       <div class="about-logo"><img src="robot-avatar-dark.svg" alt="Island Avatar" /></div>
       <div>
-        <div class="about-name">Island 1.2.1</div>
+        <div class="about-name">Island 1.3.0</div>
         <div class="row-d">Dynamic Island + Desktop Shell Suite cho Windows · GPS Thời tiết &amp; AI Đa mô hình</div>
       </div>`;
     const info = el("div", "row");
     info.appendChild(rowText(
       "Tính năng tích hợp",
-      "Dynamic Island (Viên thuốc Capsule Idle + 13 Pet + Lịch họp), Phổ nhạc FFT 16 dải + Aurora, Quick Panel (19 ô + Wi-Fi/BT/WMI/DDC Độ sáng), Quick Search (Apps/Files/Math/Clipboard Text+Ảnh+QR), Deck, Rail, Desktop Widgets, Scene Workspace, Gửi tệp Wi-Fi QR &amp; AI Streaming."
+      "Dynamic Island (Viên thuốc Capsule Idle + 13 Pet + Lịch họp), Phổ nhạc FFT 16 dải + Aurora, Quick Panel (19 ô + Wi-Fi/BT/WMI/DDC Độ sáng), Quick Search (Apps/Files/Math/Clipboard Text+Ảnh+QR), Deck, Rail, Desktop Widgets, Scene Workspace, Sao lưu JSON 1-tệp, Gửi tệp Wi-Fi QR &amp; AI Streaming."
     ));
 
     const updCard = el("div", "card");
     const updRow = el("div", "row");
-    updRow.appendChild(rowText("Kiểm tra cập nhật (GitHub)", "So sánh phiên bản hiện tại (1.2.1) với bản phát hành tham chiếu"));
+    updRow.appendChild(rowText("Kiểm tra cập nhật (GitHub)", "So sánh phiên bản hiện tại (1.3.0) với bản phát hành tham chiếu"));
     const updBox = el("div", "update-box");
     const btnChkUpd = createMorphActionBtn(`${uxSvg("sync", 13)}<span>Kiểm tra ngay</span>`, async () => {
       const res = await invoke("check_app_update", { repo: "ThanhDuy-Dev2006/Island" }).catch(() => null);
@@ -2743,7 +2844,7 @@ async function renderGlobalSearch(rawQuery) {
     const allChips = Array.from(tmp.querySelectorAll(".card .mini-toggle-chip"));
     const matchedRows = pageLabelMatches
       ? allRows
-      : allRows.filter((r) => r.textContent.toLowerCase().includes(q));
+      : allRows.filter((r) => r.textContent.toLowerCase().includes(q) || (r.dataset.search || "").toLowerCase().includes(q));
     const matchedChips = pageLabelMatches
       ? allChips
       : allChips.filter((c) => c.textContent.toLowerCase().includes(q));

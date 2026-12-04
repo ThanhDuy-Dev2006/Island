@@ -2336,3 +2336,34 @@ html[data-theme-mode="light"] .caution-note {
 .cfg-details[open] summary::before {
   content: "▾ ";
 }
+
+/* Sao lưu & Khôi phục cấu hình (1-File JSON Backup & Restore) */
+.backup-row {
+  gap: 10px;
+}
+.backup-note {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dim);
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.backup-note .ux-ico {
+  margin-top: 1px;
+  flex: none;
+  opacity: 0.78;
+}
+html[data-theme-mode="light"] .backup-note {
+  background: rgba(15, 23, 42, 0.035);
+}
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

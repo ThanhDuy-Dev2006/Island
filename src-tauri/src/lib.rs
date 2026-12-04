@@ -44,6 +44,7 @@ static HOT_CORNERS: Mutex<[String; 4]> = Mutex::new([String::new(), String::new(
 static SHELL_RECTS: Mutex<Option<HashMap<String, Vec<[f64; 4]>>>> = Mutex::new(None);
 static SHELL_RECTS_VER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static WIDGETS_TOPMOST: AtomicBool = AtomicBool::new(false);
+static FULLSCREEN_HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// Vùng màn hình (toạ độ vật lý) đang chứa tai thỏ
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -248,6 +249,63 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
+fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
+    let clean: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if clean.is_empty() {
+        return Ok(Vec::new());
+    }
+    if clean.len() % 4 != 0 {
+        return Err("Invalid base64 length".to_string());
+    }
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let mut out = Vec::with_capacity(clean.len() / 4 * 3);
+    let last_idx = clean.len() / 4 - 1;
+    for (idx, chunk) in clean.chunks_exact(4).enumerate() {
+        let is_last = idx == last_idx;
+        let v0 = val(chunk[0]).ok_or_else(|| "Invalid base64 char".to_string())?;
+        let v1 = val(chunk[1]).ok_or_else(|| "Invalid base64 char".to_string())?;
+        let p2 = chunk[2] == b'=';
+        let p3 = chunk[3] == b'=';
+        if (p2 || p3) && !is_last {
+            return Err("Invalid base64 padding".to_string());
+        }
+        if p2 && !p3 {
+            return Err("Invalid base64 padding".to_string());
+        }
+        let v2 = if p2 {
+            0
+        } else {
+            val(chunk[2]).ok_or_else(|| "Invalid base64 char".to_string())?
+        };
+        let v3 = if p3 {
+            0
+        } else {
+            val(chunk[3]).ok_or_else(|| "Invalid base64 char".to_string())?
+        };
+        let n = ((v0 as u32) << 18) | ((v1 as u32) << 12) | ((v2 as u32) << 6) | (v3 as u32);
+        out.push(((n >> 16) & 0xFF) as u8);
+        if !p2 {
+            out.push(((n >> 8) & 0xFF) as u8);
+        }
+        if !p3 {
+            out.push((n & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
 fn url_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.as_bytes() {
@@ -289,7 +347,7 @@ fn curl_get(url: &str, referer: Option<&str>) -> Option<String> {
         .arg("-H")
         .arg("Lrclib-Client: Island/1.2")
         .arg("-A")
-        .arg("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Island/1.2.1");
+        .arg("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Island/1.3.0");
     if let Some(r) = referer {
         cmd.arg("-e").arg(r);
     }
@@ -2835,7 +2893,7 @@ fn reverse_geocode_vi(lat: f64, lon: f64) -> Option<(String, String)> {
         "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={:.5}&lon={:.5}&accept-language=vi",
         lat, lon
     );
-    let raw = curl_get_with_ua(&url, "Island/1.2.1 (Windows)", 6)?;
+    let raw = curl_get_with_ua(&url, "Island/1.3.0 (Windows)", 6)?;
     let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
     let addr = v.get("address");
 
@@ -2927,7 +2985,7 @@ async fn detect_device_location(
             (la, lo, "Vị trí GPS của bạn".to_string(), "GPS Thiết bị".to_string())
         } else {
             let mut found: Option<(f64, f64, String)> = None;
-            if let Some(raw) = curl_get_with_ua("https://ipwho.is/", "Island/1.2.1 (Windows)", 5) {
+            if let Some(raw) = curl_get_with_ua("https://ipwho.is/", "Island/1.3.0 (Windows)", 5) {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
                     let ok = v.get("success").and_then(|s| s.as_bool()).unwrap_or(true);
                     if ok {
@@ -2947,7 +3005,7 @@ async fn detect_device_location(
                 }
             }
             if found.is_none() {
-                if let Some(raw) = curl_get_with_ua("https://ipapi.co/json/", "Island/1.2.1 (Windows)", 5) {
+                if let Some(raw) = curl_get_with_ua("https://ipapi.co/json/", "Island/1.3.0 (Windows)", 5) {
                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
                         if let (Some(la), Some(lo)) = (
                             v.get("latitude").and_then(|x| x.as_f64()),
@@ -3356,6 +3414,131 @@ fn load_data_file(filename: String) -> Result<String, String> {
     Ok(content)
 }
 
+const BACKUP_SCHEMA_V1: &str = "island-backup-v1";
+const BACKUP_ALLOWLIST: &[&str] = &[
+    "settings.txt",
+    "todo.txt",
+    "dock_pins.txt",
+    "cc_layout.txt",
+    "desktop_widgets.txt",
+    "quick_actions.txt",
+    "water.txt",
+    "focus.txt",
+];
+
+fn scrub_settings_for_backup(raw: &str) -> String {
+    let (mut scrubbed, _) = scrub_embedded_vault_key_from_settings(raw);
+    if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&scrubbed) {
+        if let Some(obj) = v.as_object_mut() {
+            if let Some(sec) = obj.get("googleClientSecret") {
+                let is_non_empty = match sec {
+                    serde_json::Value::String(s) => !s.trim().is_empty(),
+                    serde_json::Value::Null => false,
+                    _ => true,
+                };
+                if is_non_empty {
+                    obj.insert(
+                        "googleClientSecret".to_string(),
+                        serde_json::Value::String(String::new()),
+                    );
+                    if let Ok(s) = serde_json::to_string_pretty(&v) {
+                        scrubbed = s;
+                    }
+                }
+            }
+        }
+    }
+    scrubbed
+}
+
+fn build_backup_envelope(
+    files_map: serde_json::Map<String, serde_json::Value>,
+) -> Result<String, String> {
+    let mut clean_files = serde_json::Map::new();
+    for &name in BACKUP_ALLOWLIST {
+        if let Some(val) = files_map.get(name) {
+            if let Some(s) = val.as_str() {
+                let content = if name == "settings.txt" {
+                    scrub_settings_for_backup(s)
+                } else {
+                    s.to_string()
+                };
+                clean_files.insert(name.to_string(), serde_json::Value::String(content));
+            }
+        }
+    }
+    let envelope = serde_json::json!({
+        "schema": BACKUP_SCHEMA_V1,
+        "version": env!("CARGO_PKG_VERSION"),
+        "exported_at": now_unix_secs(),
+        "files": serde_json::Value::Object(clean_files),
+    });
+    serde_json::to_string_pretty(&envelope).map_err(|e| e.to_string())
+}
+
+fn parse_and_validate_backup_envelope(raw_json: &str) -> Result<Vec<(String, String)>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(raw_json).map_err(|e| format!("Invalid backup JSON: {}", e))?;
+    let schema = v.get("schema").and_then(|s| s.as_str()).unwrap_or("");
+    if schema != BACKUP_SCHEMA_V1 {
+        return Err("Invalid backup schema".to_string());
+    }
+    let files_obj = v
+        .get("files")
+        .and_then(|f| f.as_object())
+        .ok_or_else(|| "Missing files object in backup".to_string())?;
+
+    let mut out = Vec::new();
+    for (k, val) in files_obj {
+        if !BACKUP_ALLOWLIST.contains(&k.as_str()) {
+            continue;
+        }
+        let Some(raw_content) = val.as_str() else {
+            continue;
+        };
+        let final_content = if k == "settings.txt" {
+            scrub_settings_for_backup(raw_content)
+        } else {
+            raw_content.to_string()
+        };
+        out.push((k.clone(), final_content));
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn export_backup_json() -> Result<String, String> {
+    let mut map = serde_json::Map::new();
+    for &name in BACKUP_ALLOWLIST {
+        let path = app_file_path(name);
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            map.insert(name.to_string(), serde_json::Value::String(content));
+        }
+    }
+    build_backup_envelope(map)
+}
+
+#[tauri::command]
+fn import_backup_json(app_handle: tauri::AppHandle, raw_json: String) -> Result<usize, String> {
+    let items = parse_and_validate_backup_envelope(&raw_json)?;
+    let mut count = 0usize;
+    for (name, content) in items {
+        let path = app_file_path(&name);
+        let mut file = File::create(&path).map_err(|e| e.to_string())?;
+        file.write_all(content.as_bytes())
+            .map_err(|e| e.to_string())?;
+        let _ = app_handle.emit(
+            "island-file-changed",
+            serde_json::json!({
+                "filename": name,
+                "content": content,
+            }),
+        );
+        count += 1;
+    }
+    Ok(count)
+}
+
 #[tauri::command]
 fn log_water_drink(amount_ml: u32, note: String) -> Result<String, String> {
     let now = chrono_or_simple_time();
@@ -3731,10 +3914,155 @@ fn now_unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
+const DPAPI_PREFIX: &str = "DPAPI:v1:";
+const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
+
+#[repr(C)]
+struct CryptDataBlob {
+    cb_data: u32,
+    pb_data: *mut u8,
+}
+
+#[link(name = "crypt32")]
+unsafe extern "system" {
+    fn CryptProtectData(
+        p_data_in: *const CryptDataBlob,
+        sz_data_descr: *const u16,
+        p_optional_entropy: *const CryptDataBlob,
+        pv_reserved: *mut std::ffi::c_void,
+        p_prompt_struct: *const std::ffi::c_void,
+        dw_flags: u32,
+        p_data_out: *mut CryptDataBlob,
+    ) -> i32;
+
+    fn CryptUnprotectData(
+        p_data_in: *const CryptDataBlob,
+        ppsz_data_descr: *mut *mut u16,
+        p_optional_entropy: *const CryptDataBlob,
+        pv_reserved: *mut std::ffi::c_void,
+        p_prompt_struct: *const std::ffi::c_void,
+        dw_flags: u32,
+        p_data_out: *mut CryptDataBlob,
+    ) -> i32;
+}
+
+fn dpapi_encrypt_text(plain: &str) -> Result<String, String> {
+    let bytes = plain.as_bytes();
+    let blob_in = CryptDataBlob {
+        cb_data: u32::try_from(bytes.len()).map_err(|_| "Input too large for DPAPI".to_string())?,
+        pb_data: if bytes.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            bytes.as_ptr() as *mut u8
+        },
+    };
+    let mut blob_out = CryptDataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        CryptProtectData(
+            &blob_in,
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut blob_out,
+        )
+    };
+    if ok == 0 {
+        return Err("DPAPI encryption failed".to_string());
+    }
+    let cipher = if blob_out.pb_data.is_null() || blob_out.cb_data == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(blob_out.pb_data, blob_out.cb_data as usize) }.to_vec()
+    };
+    if !blob_out.pb_data.is_null() {
+        unsafe {
+            let _ = windows::Win32::Foundation::LocalFree(Some(
+                windows::Win32::Foundation::HLOCAL(blob_out.pb_data as *mut std::ffi::c_void),
+            ));
+        }
+    }
+    Ok(format!("{}{}", DPAPI_PREFIX, base64_encode(&cipher)))
+}
+
+fn dpapi_decrypt_text(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let encoded = trimmed
+        .strip_prefix(DPAPI_PREFIX)
+        .ok_or_else(|| "Missing DPAPI prefix".to_string())?;
+    let cipher = base64_decode(encoded)?;
+    let blob_in = CryptDataBlob {
+        cb_data: u32::try_from(cipher.len()).map_err(|_| "Input too large for DPAPI".to_string())?,
+        pb_data: if cipher.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            cipher.as_ptr() as *mut u8
+        },
+    };
+    let mut blob_out = CryptDataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        CryptUnprotectData(
+            &blob_in,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut blob_out,
+        )
+    };
+    if ok == 0 {
+        return Err("DPAPI decryption failed".to_string());
+    }
+    let plain_bytes = if blob_out.pb_data.is_null() || blob_out.cb_data == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(blob_out.pb_data, blob_out.cb_data as usize) }.to_vec()
+    };
+    if !blob_out.pb_data.is_null() {
+        unsafe {
+            let _ = windows::Win32::Foundation::LocalFree(Some(
+                windows::Win32::Foundation::HLOCAL(blob_out.pb_data as *mut std::ffi::c_void),
+            ));
+        }
+    }
+    String::from_utf8(plain_bytes).map_err(|e| format!("Invalid UTF-8 after DPAPI decrypt: {}", e))
+}
+
+fn parse_google_tasks_config_raw(raw: &str) -> (GoogleTasksConfig, bool) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (GoogleTasksConfig::default(), false);
+    }
+    if trimmed.starts_with(DPAPI_PREFIX) {
+        let cfg = dpapi_decrypt_text(trimmed)
+            .ok()
+            .and_then(|json| serde_json::from_str::<GoogleTasksConfig>(&json).ok())
+            .unwrap_or_default();
+        return (cfg, false);
+    }
+    let cfg = serde_json::from_str::<GoogleTasksConfig>(trimmed).unwrap_or_default();
+    let needs_migrate = !cfg.refresh_token.trim().is_empty();
+    (cfg, needs_migrate)
+}
+
 fn load_google_tasks_config() -> GoogleTasksConfig {
     let path = app_file_path("google_tasks.txt");
     match std::fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str::<GoogleTasksConfig>(&raw).unwrap_or_default(),
+        Ok(raw) => {
+            let (cfg, needs_migrate) = parse_google_tasks_config_raw(&raw);
+            if needs_migrate {
+                let _ = save_google_tasks_config(&cfg);
+            }
+            cfg
+        }
         Err(_) => GoogleTasksConfig::default(),
     }
 }
@@ -3742,7 +4070,8 @@ fn load_google_tasks_config() -> GoogleTasksConfig {
 fn save_google_tasks_config(cfg: &GoogleTasksConfig) -> Result<(), String> {
     let path = app_file_path("google_tasks.txt");
     let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    std::fs::write(path, json.as_bytes()).map_err(|e| e.to_string())
+    let encrypted = dpapi_encrypt_text(&json)?;
+    std::fs::write(path, encrypted.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn parse_google_client_secret_json(raw: &str) -> Option<(String, String)> {
@@ -5066,19 +5395,33 @@ fn lang_code_from_langid(id: u16) -> String {
 /// Kiểm tra cửa sổ đang được focus có phải ứng dụng toàn màn hình thực sự (game, F11 video) hay không
 /// Loại trừ cửa sổ có WS_CAPTION / IsZoomed khi thu gọn tai thỏ
 fn foreground_is_fullscreen(own_hwnds: &[isize], geo: &MonGeo) -> bool {
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
     unsafe {
         let fg = GetForegroundWindow();
-        if fg.0.is_null() {
+        if !fg.0.is_null() && own_hwnds.contains(&(fg.0 as isize)) {
             return false;
         }
-        if own_hwnds.contains(&(fg.0 as isize)) {
+        if let Ok(state) = SHQueryUserNotificationState() {
+            if state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE {
+                return true;
+            }
+        }
+        if fg.0.is_null() {
             return false;
         }
         if IsWindowVisible(fg.0) == 0 || IsIconic(fg.0) != 0 {
             return false;
         }
         // Kiểm tra GWL_STYLE (-16): nếu có WS_CAPTION (0x00C00000) thì là cửa sổ desktop bình thường (kể cả khi phóng to Maximize), KHÔNG phải fullscreen
-        let style = GetWindowLongPtrW(fg, windows::Win32::UI::WindowsAndMessaging::WINDOW_LONG_PTR_INDEX(-16));
+        let style = GetWindowLongPtrW(
+            fg,
+            windows::Win32::UI::WindowsAndMessaging::WINDOW_LONG_PTR_INDEX(-16),
+        );
         if (style & 0x00C00000) == 0x00C00000 {
             return false;
         }
@@ -5093,9 +5436,14 @@ fn foreground_is_fullscreen(own_hwnds: &[isize], geo: &MonGeo) -> bool {
             let cls = String::from_utf16_lossy(&buf[..n as usize]);
             if matches!(
                 cls.as_str(),
-                "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-                    | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow"
-                    | "CEF-OSC-WIDGET" | "NVIDIA GeForce Overlay"
+                "Progman"
+                    | "WorkerW"
+                    | "Shell_TrayWnd"
+                    | "Shell_SecondaryTrayWnd"
+                    | "Windows.UI.Core.CoreWindow"
+                    | "XamlExplorerHostIslandWindow"
+                    | "CEF-OSC-WIDGET"
+                    | "NVIDIA GeForce Overlay"
             ) {
                 return false;
             }
@@ -5104,10 +5452,23 @@ fn foreground_is_fullscreen(own_hwnds: &[isize], geo: &MonGeo) -> bool {
         if GetWindowRect(fg, &mut r).is_err() {
             return false;
         }
-        let gx = geo.x as i32;
-        let gy = geo.y as i32;
-        let gr = gx + geo.w as i32;
-        let gb = gy + geo.h as i32;
+        let mut gx = geo.x as i32;
+        let mut gy = geo.y as i32;
+        let mut gr = gx + geo.w as i32;
+        let mut gb = gy + geo.h as i32;
+        let hmon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+        if !hmon.is_invalid() {
+            let mut mi = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+                gx = mi.rcMonitor.left;
+                gy = mi.rcMonitor.top;
+                gr = mi.rcMonitor.right;
+                gb = mi.rcMonitor.bottom;
+            }
+        }
         r.left <= gx && r.top <= gy && r.right >= gr && r.bottom >= gb
     }
 }
@@ -8555,6 +8916,20 @@ async fn set_default_audio_output(device_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn list_audio_sessions() -> Vec<island_audio::AudioAppSession> {
+    tauri::async_runtime::spawn_blocking(island_audio::list_audio_sessions)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn set_audio_session_volume(pid: u32, volume: Option<u8>, muted: Option<bool>) -> bool {
+    tauri::async_runtime::spawn_blocking(move || island_audio::set_audio_session_volume(pid, volume, muted))
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
 fn get_windows_dark_mode() -> bool {
     island_system::get_windows_dark_mode()
 }
@@ -8953,7 +9328,7 @@ fn set_suppress_native_osd(enable: bool) {
 fn setup_system_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle();
 
-    let title_item = MenuItem::with_id(handle, "title", "Island v1.2.1", false, None::<&str>)?;
+    let title_item = MenuItem::with_id(handle, "title", "Island v1.3.0", false, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(handle)?;
     let search_item = MenuItem::with_id(handle, "quick_search", "Quick Search (Ctrl+Space)", true, None::<&str>)?;
     let panel_item = MenuItem::with_id(handle, "quick_panel", "Quick Panel (Ctrl+Alt+C)", true, None::<&str>)?;
@@ -9269,10 +9644,20 @@ pub fn run() {
                             let mut cur_priv = island_privacy::poll_active();
                             let mut cur_wifi = island_system::current_wifi_link();
 
+                            let mut was_fs = false;
                             loop {
+                                let fs_now = FULLSCREEN_HIDDEN.load(Ordering::Relaxed);
                                 if step > 0 {
-                                    std::thread::sleep(Duration::from_millis(250));
+                                    std::thread::sleep(Duration::from_millis(if fs_now { 500 } else { 250 }));
                                 }
+                                if FULLSCREEN_HIDDEN.load(Ordering::Relaxed) {
+                                    was_fs = true;
+                                    step = step.wrapping_add(1);
+                                    continue;
+                                }
+                                let just_resumed = was_fs;
+                                was_fs = false;
+
                                 let cur_seq = unsafe { GetClipboardSequenceNumber() };
                                 if cur_seq != 0 && cur_seq != prev_clip_seq {
                                     prev_clip_seq = cur_seq;
@@ -9299,13 +9684,13 @@ pub fn run() {
                                         }
                                     }
                                 }
-                                if step > 0 && step % 6 == 0 {
+                                if just_resumed || (step > 0 && step % 6 == 0) {
                                     cur_sys = sys_metrics.sample();
                                     cur_out = island_audio::current_output_name();
                                     cur_bright = island_system::latest_brightness_cached();
                                     cur_priv = island_privacy::poll_active();
                                 }
-                                if step > 0 && step % 16 == 0 {
+                                if just_resumed || (step > 0 && step % 16 == 0) {
                                     cur_wifi = island_system::current_wifi_link();
                                 }
                                 if let Ok(mut g) = slow_tel_bg.lock() {
@@ -9348,6 +9733,7 @@ pub fn run() {
                     let mut prev_lang: Option<u16> = None;
                     let mut prev_vol: (u8, bool) = (init_vol_pct, init_vol_muted);
                     let mut fs_hidden = false;
+                    let mut widgets_hidden_for_fs = false;
                     let mut tick: u64 = 0;
                     let mut last_emitted_hw = HardwareTick {
                         battery_pct: 100,
@@ -9402,6 +9788,7 @@ pub fn run() {
                         tick = tick.wrapping_add(1);
 
                         if tick % 1600 == 0
+                            && !fs_hidden
                             && !was_inside
                             && !cursor_near_top
                             && AUTO_TRIM_MEMORY.load(Ordering::Relaxed)
@@ -9444,6 +9831,8 @@ pub fn run() {
                                 && foreground_is_fullscreen(&own, &primary_geo);
                             if want_hide != fs_hidden {
                                 fs_hidden = want_hide;
+                                FULLSCREEN_HIDDEN.store(want_hide, Ordering::Relaxed);
+                                island_audio::set_paused_for_fullscreen(want_hide);
                                 let island_vis = ISLAND_VISIBLE.load(Ordering::Relaxed);
                                 for n in &active_notches {
                                     if let Some(w) = app_for_thread.get_webview_window(&n.label) {
@@ -9463,6 +9852,19 @@ pub fn run() {
                                         } else {
                                             let _ = sw.show();
                                         }
+                                    }
+                                }
+                                if want_hide {
+                                    if WIDGETS_TOPMOST.load(Ordering::Relaxed) {
+                                        if let Some(dw) = app_for_thread.get_webview_window("desktop_widgets") {
+                                            let _ = dw.hide();
+                                            widgets_hidden_for_fs = true;
+                                        }
+                                    }
+                                } else if widgets_hidden_for_fs {
+                                    widgets_hidden_for_fs = false;
+                                    if let Some(dw) = app_for_thread.get_webview_window("desktop_widgets") {
+                                        let _ = dw.show();
                                     }
                                 }
                                 if !want_hide {
@@ -10076,6 +10478,8 @@ pub fn run() {
             set_notch_bounds,
             save_data_file,
             load_data_file,
+            export_backup_json,
+            import_backup_json,
             log_water_drink,
             get_water_history,
             set_autostart,
@@ -10117,6 +10521,8 @@ pub fn run() {
             set_display_brightness,
             list_audio_outputs,
             set_default_audio_output,
+            list_audio_sessions,
+            set_audio_session_volume,
             get_windows_dark_mode,
             set_windows_dark_mode,
             get_calendar_agenda,
@@ -10344,5 +10750,112 @@ mod island_tests {
             resolve_google_oauth_creds(&cfg, Some("  "), None),
             ("cfg-id".into(), "cfg-sec".into())
         );
+    }
+
+    #[test]
+    fn dpapi_encrypt_decrypt_roundtrip_and_plaintext_compat() {
+        let cfg = GoogleTasksConfig {
+            client_id: "cid-1".into(),
+            client_secret: "csec-1".into(),
+            access_token: "ya29.test-access".into(),
+            refresh_token: "1//dpapi-secret-refresh".into(),
+            expires_at: 1_800_000_000,
+            email: "user@example.com".into(),
+            last_sync: "12:00:00".into(),
+        };
+        let json = serde_json::to_string_pretty(&cfg).unwrap();
+        let encrypted = dpapi_encrypt_text(&json).unwrap();
+        assert!(encrypted.starts_with(DPAPI_PREFIX));
+        assert!(!encrypted.contains("dpapi-secret-refresh"));
+
+        let decrypted = dpapi_decrypt_text(&encrypted).unwrap();
+        assert_eq!(decrypted, json);
+
+        assert!(dpapi_decrypt_text("not-dpapi").is_err());
+        assert!(dpapi_decrypt_text("DPAPI:v1:%%%").is_err());
+        assert!(dpapi_decrypt_text("DPAPI:v1:AAAA").is_err());
+
+        let (parsed_enc, migrate_enc) = parse_google_tasks_config_raw(&encrypted);
+        assert!(!migrate_enc);
+        assert_eq!(parsed_enc.refresh_token, "1//dpapi-secret-refresh");
+        assert_eq!(parsed_enc.email, "user@example.com");
+
+        let (parsed_legacy, migrate_legacy) = parse_google_tasks_config_raw(&json);
+        assert!(migrate_legacy);
+        assert_eq!(parsed_legacy.refresh_token, "1//dpapi-secret-refresh");
+        assert_eq!(parsed_legacy.client_id, "cid-1");
+
+        let (parsed_empty_tok, migrate_empty_tok) =
+            parse_google_tasks_config_raw(r#"{"email":"none@example.com"}"#);
+        assert!(!migrate_empty_tok);
+        assert_eq!(parsed_empty_tok.email, "none@example.com");
+    }
+
+    #[test]
+    fn backup_envelope_rejects_disallowed_files_and_scrubs_secrets() {
+        let vault_key = unlock_embedded_vault_key();
+        let settings_payload = serde_json::json!({
+            "theme": "prism",
+            "googleClientId": "cid-keep",
+            "googleClientSecret": "super-secret-value",
+            "aiKey": vault_key.clone()
+        })
+        .to_string();
+
+        let mut map = serde_json::Map::new();
+        map.insert("settings.txt".into(), serde_json::Value::String(settings_payload));
+        map.insert("todo.txt".into(), serde_json::Value::String(r#"[{"text":"Task 1","done":false}]"#.into()));
+        map.insert("google_tasks.txt".into(), serde_json::Value::String(r#"{"refresh_token":"should-never-export"}"#.into()));
+        map.insert("../outside.txt".into(), serde_json::Value::String("malicious".into()));
+
+        let exported = build_backup_envelope(map).unwrap();
+        assert!(!exported.contains("super-secret-value"));
+        assert!(!exported.contains("should-never-export"));
+        if !vault_key.is_empty() {
+            assert!(!exported.contains(&vault_key));
+        }
+        zeroize_string(vault_key);
+
+        let parsed: serde_json::Value = serde_json::from_str(&exported).unwrap();
+        assert_eq!(parsed["schema"], BACKUP_SCHEMA_V1);
+        assert_eq!(parsed["version"], env!("CARGO_PKG_VERSION"));
+        assert!(parsed["exported_at"].as_u64().unwrap_or(0) > 0);
+        let files = parsed["files"].as_object().unwrap();
+        assert!(files.contains_key("settings.txt"));
+        assert!(files.contains_key("todo.txt"));
+        assert!(!files.contains_key("google_tasks.txt"));
+        assert!(!files.contains_key("../outside.txt"));
+
+        let settings_out: serde_json::Value =
+            serde_json::from_str(files["settings.txt"].as_str().unwrap()).unwrap();
+        assert_eq!(settings_out["theme"], "prism");
+        assert_eq!(settings_out["googleClientId"], "cid-keep");
+        assert_eq!(settings_out["googleClientSecret"], "");
+
+        assert!(parse_and_validate_backup_envelope(r#"{"schema":"wrong","files":{}}"#).is_err());
+        assert!(parse_and_validate_backup_envelope(r#"{"schema":"island-backup-v1","files":[]}"#).is_err());
+
+        let import_json = serde_json::json!({
+            "schema": BACKUP_SCHEMA_V1,
+            "version": "1.3.0",
+            "exported_at": 123,
+            "files": {
+                "settings.txt": r#"{"theme":"neon","googleClientSecret":"leak-on-import"}"#,
+                "focus.txt": "{}",
+                "google_tasks.txt": r#"{"refresh_token":"forbidden"}"#,
+                "ai_history.txt": "[]",
+                "../evil.txt": "nope"
+            }
+        })
+        .to_string();
+        let validated = parse_and_validate_backup_envelope(&import_json).unwrap();
+        assert_eq!(validated.len(), 2);
+        assert!(validated.iter().any(|(k, _)| k == "focus.txt"));
+        assert!(!validated.iter().any(|(k, _)| k == "google_tasks.txt" || k == "ai_history.txt" || k == "../evil.txt"));
+        let imported_settings = validated.iter().find(|(k, _)| k == "settings.txt").unwrap().1.as_str();
+        assert!(!imported_settings.contains("leak-on-import"));
+        let imported_val: serde_json::Value = serde_json::from_str(imported_settings).unwrap();
+        assert_eq!(imported_val["theme"], "neon");
+        assert_eq!(imported_val["googleClientSecret"], "");
     }
 }

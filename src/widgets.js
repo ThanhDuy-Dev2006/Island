@@ -1,6 +1,7 @@
 const T = window.__TAURI__ || {};
 const invoke = T.core?.invoke || (async () => null);
 const listen = T.event?.listen || (async () => () => {});
+const emit = T.event?.emit || (async () => {});
 
 const params = new URLSearchParams(window.location.search);
 const viewMode = params.get("view") || "widgets";
@@ -30,7 +31,23 @@ const WID_ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   gallery: '<rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" fill-opacity="0.16"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2" fill="currentColor" fill-opacity="0.16"/>',
   style: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" fill-opacity="0.35"/>',
-  size: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'
+  size: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+  tasks: '<rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" fill-opacity="0.12"/><path d="m8 11 2 2 4-4"/><path d="M8 16h8"/>',
+  media: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor" fill-opacity="0.16"/><circle cx="18" cy="16" r="3" fill="currentColor" fill-opacity="0.16"/>',
+  weather: '<circle cx="12" cy="10" r="3.5" fill="currentColor" fill-opacity="0.16"/><path d="M12 3v1.5M5.6 5.6l1.1 1.1M18.4 5.6l-1.1 1.1"/><path d="M7 19h10a3.5 3.5 0 0 0 .4-6.98A4.5 4.5 0 0 0 8.5 13a3 3 0 0 0-1.5 6Z" fill="currentColor" fill-opacity="0.14"/>',
+  play: '<polygon points="7 4 19 12 7 20 7 4" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>',
+  prev: '<polygon points="19 20 9 12 19 4 19 20" fill="currentColor" fill-opacity="0.16"/><line x1="5" y1="19" x2="5" y2="5"/>',
+  next: '<polygon points="5 4 15 12 5 20 5 4" fill="currentColor" fill-opacity="0.16"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  w_sun: '<circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.18"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  w_moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="currentColor" fill-opacity="0.16"/>',
+  w_cloud_sun: '<path d="M12 2v2M4.93 4.93l1.41 1.41M20 12h2M19.07 4.93l-1.41 1.41"/><path d="M16 12a4 4 0 0 0-7.75-1.35"/><path d="M6 19h11a3.5 3.5 0 0 0 .4-6.98A4.5 4.5 0 0 0 8.5 13a3 3 0 0 0-2.5 6Z" fill="currentColor" fill-opacity="0.14"/>',
+  w_cloud: '<path d="M6.5 19h11a4 4 0 0 0 .4-7.98A5 5 0 0 0 8 11.5a3.75 3.75 0 0 0-1.5 7.5Z" fill="currentColor" fill-opacity="0.16"/>',
+  w_fog: '<path d="M4 10h16M6 14h12M4 18h16"/>',
+  w_rain: '<path d="M6.5 16h11a3.5 3.5 0 0 0 .4-6.98A4.5 4.5 0 0 0 8.5 10a3 3 0 0 0-2 6Z" fill="currentColor" fill-opacity="0.14"/><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/>',
+  w_snow: '<path d="M6.5 16h11a3.5 3.5 0 0 0 .4-6.98A4.5 4.5 0 0 0 8.5 10a3 3 0 0 0-2 6Z" fill="currentColor" fill-opacity="0.14"/><circle cx="9" cy="20" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="21" r="1" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1" fill="currentColor" stroke="none"/>',
+  w_storm: '<path d="M6.5 15.5h11a3.5 3.5 0 0 0 .4-6.98A4.5 4.5 0 0 0 8.5 9.5a3 3 0 0 0-2 6Z" fill="currentColor" fill-opacity="0.14"/><polyline points="13 15.5 10.5 19.5 13.5 19.5 11.5 22.5"/>'
 };
 
 function widIcon(name, cls = "dw-svg") {
@@ -45,7 +62,10 @@ const WIDGET_TYPES = [
   { type: "calendar", color: "#ec4899", title: "Lịch & Cuộc họp", desc: "Hiển thị sự kiện Windows Calendar" },
   { type: "month", color: "#f97316", title: "Lịch Tháng", desc: "Bảng ngày cả tháng hiện tại" },
   { type: "battery", color: "#10b981", title: "Pin Hệ Thống", desc: "Phần trăm pin & trạng thái sạc" },
-  { type: "system", color: "#38bdf8", title: "Hiệu năng Hệ thống", desc: "CPU, RAM và tốc độ mạng" }
+  { type: "system", color: "#38bdf8", title: "Hiệu năng Hệ thống", desc: "CPU, RAM và tốc độ mạng" },
+  { type: "tasks", color: "#22c55e", title: "Việc hôm nay", desc: "Xem & tick nhanh việc cần làm / Google Tasks" },
+  { type: "media", color: "#ec4899", title: "Nhạc đang phát", desc: "Điều khiển & xem bài hát trên nền" },
+  { type: "weather", color: "#0ea5e9", title: "Thời tiết Live", desc: "Nhiệt độ & điều kiện hiện tại" }
 ];
 
 const WORLD_CITIES = [
@@ -69,6 +89,12 @@ let widSettings = {
 let placedWidgets = [];
 let hwSnapshot = { cpu_pct: 0, ram_pct: 0, net_down_kbps: 0, battery_pct: 100, is_charging: false };
 let calendarEvents = [];
+let widgetTodos = [];
+let widgetMedia = null;
+let widgetWeather = null;
+let mediaPollTimer = null;
+let lastWidgetSongKey = null;
+let lastWidgetMediaSig = "";
 let rectsRaf = null;
 let sceneWindows = [];
 let editingWidgetId = null;
@@ -185,6 +211,83 @@ async function fetchAgenda() {
   if (viewMode === "widgets" && widgetsCanvas && widgetsCanvas.children.length > 0) {
     updateWidgetsTick("agenda");
   }
+}
+
+async function fetchWidgetTodos() {
+  try {
+    const raw = await invoke("load_data_file", { filename: "todo.txt" });
+    const parsed = raw ? JSON.parse(raw) : [];
+    widgetTodos = Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    widgetTodos = [];
+  }
+  if (viewMode === "widgets" && widgetsCanvas && widgetsCanvas.children.length > 0) {
+    updateWidgetsTick("tasks");
+  }
+}
+
+async function fetchWidgetWeather() {
+  try {
+    const raw = await invoke("load_data_file", { filename: "weather.txt" });
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === "object") widgetWeather = parsed;
+  } catch (_) {}
+  if (viewMode === "widgets" && widgetsCanvas && widgetsCanvas.children.length > 0) {
+    updateWidgetsTick("weather");
+  }
+}
+
+async function fetchWidgetMedia() {
+  if (viewMode !== "widgets" || document.hidden) return;
+  if (!placedWidgets.some((w) => w.type === "media")) return;
+  const res = await invoke("get_system_media", { knownSongKey: lastWidgetSongKey }).catch(() => null);
+  if (res) {
+    if (res.has_session) lastWidgetSongKey = `${res.title}|${res.artist}`;
+    else lastWidgetSongKey = null;
+    if (res.has_session && !res.thumbnail_b64 && widgetMedia?.has_session && widgetMedia.title === res.title && widgetMedia.artist === res.artist && widgetMedia.thumbnail_b64) {
+      res.thumbnail_b64 = widgetMedia.thumbnail_b64;
+    }
+    widgetMedia = res;
+  }
+  const sig = widgetMedia
+    ? `${widgetMedia.has_session ? 1 : 0}|${widgetMedia.playing ? 1 : 0}|${widgetMedia.title || ""}|${widgetMedia.artist || ""}|${widgetMedia.thumbnail_b64 ? 1 : 0}`
+    : "none";
+  if (sig !== lastWidgetMediaSig) {
+    lastWidgetMediaSig = sig;
+    if (widgetsCanvas && widgetsCanvas.children.length > 0) {
+      updateWidgetsTick("media");
+    }
+  }
+}
+
+function syncMediaPolling() {
+  const shouldPoll = viewMode === "widgets" && !document.hidden && placedWidgets.some((w) => w.type === "media");
+  if (shouldPoll) {
+    if (!mediaPollTimer) {
+      fetchWidgetMedia();
+      mediaPollTimer = setInterval(fetchWidgetMedia, 2500);
+    }
+  } else if (mediaPollTimer) {
+    clearInterval(mediaPollTimer);
+    mediaPollTimer = null;
+  }
+}
+
+function decodeWidgetWeather(code, isDay = 1) {
+  const c = Number(code) || 0;
+  const day = isDay !== 0;
+  if (c === 0) return { icon: day ? "w_sun" : "w_moon", desc: day ? "Trời quang" : "Đêm quang" };
+  if (c === 1) return { icon: day ? "w_cloud_sun" : "w_moon", desc: day ? "Ít mây" : "Đêm ít mây" };
+  if (c === 2) return { icon: "w_cloud_sun", desc: "Có mây rải rác" };
+  if (c === 3) return { icon: "w_cloud", desc: "Nhiều mây" };
+  if (c === 45 || c === 48) return { icon: "w_fog", desc: "Sương mù" };
+  if (c >= 51 && c <= 57) return { icon: "w_rain", desc: "Mưa phùn" };
+  if (c === 61 || c === 80) return { icon: "w_rain", desc: "Mưa rào nhẹ" };
+  if (c === 63 || c === 81) return { icon: "w_rain", desc: "Mưa vừa" };
+  if (c === 65 || c === 82) return { icon: "w_rain", desc: "Mưa to" };
+  if (c >= 71 && c <= 77) return { icon: "w_snow", desc: "Tuyết rơi" };
+  if (c >= 95) return { icon: "w_storm", desc: "Dông bão" };
+  return { icon: day ? "w_cloud_sun" : "w_moon", desc: "Ổn định" };
 }
 
 function showUndoToast(msg) {
@@ -349,6 +452,78 @@ function buildWidgetInnerHtml(w) {
     `;
   }
 
+  if (w.type === "tasks") {
+    const maxItems = w.size === "lg" ? 8 : (w.size === "sm" ? 4 : 6);
+    const pendingCount = widgetTodos.filter((t) => !t?.done).length;
+    const slice = widgetTodos.slice(0, maxItems);
+    const rowsHtml = slice.length > 0
+      ? slice.map((t, idx) => `
+          <button type="button" class="wc-task-row${t?.done ? " done" : ""}" data-todo-idx="${idx}" title="${escapeHtml(t?.text || "")}">
+            <span class="wc-task-chk">${t?.done ? widIcon("check", "dw-svg-sm") : ""}</span>
+            <span class="wc-task-txt">${escapeHtml(t?.text || "")}</span>
+          </button>
+        `).join("")
+      : `<div class="wc-sub">Chưa có việc cần làm.</div>`;
+    return `
+      ${hdr("VIỆC HÔM NAY", `${pendingCount} việc`)}
+      <div class="wc-tasks-list">${rowsHtml}</div>
+    `;
+  }
+
+  if (w.type === "media") {
+    const hasSession = !!(widgetMedia && widgetMedia.has_session);
+    const artHtml = hasSession && widgetMedia.thumbnail_b64
+      ? `<img src="${widgetMedia.thumbnail_b64}" alt="" />`
+      : widIcon("media");
+    const songTitle = hasSession ? (widgetMedia.title || "Không rõ bài hát") : "Chưa có nhạc";
+    const songArtist = hasSession ? (widgetMedia.artist || widgetMedia.source_app || "Windows Media") : "Đang chờ phát nhạc";
+    const playIcon = hasSession && widgetMedia.playing ? "pause" : "play";
+    return `
+      ${hdr("NHẠC ĐANG PHÁT", hasSession && widgetMedia.playing ? "Đang phát" : "Tạm dừng")}
+      <div class="wc-media">
+        <div class="wc-media-top">
+          <div class="wc-media-art">${artHtml}</div>
+          <div class="wc-media-meta">
+            <div class="wc-media-title">${escapeHtml(songTitle)}</div>
+            <div class="wc-media-artist">${escapeHtml(songArtist)}</div>
+          </div>
+        </div>
+        <div class="wc-media-ctrls">
+          <button type="button" class="wc-media-btn" data-media-act="prev" title="Bài trước" aria-label="Bài trước">${widIcon("prev", "dw-svg-sm")}</button>
+          <button type="button" class="wc-media-btn play" data-media-act="play_pause" title="Phát / Tạm dừng" aria-label="Phát hoặc tạm dừng">${widIcon(playIcon, "dw-svg-sm")}</button>
+          <button type="button" class="wc-media-btn" data-media-act="next" title="Bài tiếp" aria-label="Bài tiếp">${widIcon("next", "dw-svg-sm")}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (w.type === "weather") {
+    const wd = widgetWeather || {};
+    const isF = widSettings.weatherUnit === "F";
+    const toDisp = (c) => {
+      const n = Number(c);
+      const valC = Number.isFinite(n) ? n : 28;
+      return isF ? Math.round((valC * 9) / 5 + 32) : Math.round(valC);
+    };
+    const wInfo = decodeWidgetWeather(wd.wmoCode, wd.isDay);
+    const city = wd.city || "Chưa định vị";
+    const hum = Number.isFinite(Number(wd.humidity)) ? Math.round(Number(wd.humidity)) : 68;
+    return `
+      ${hdr("THỜI TIẾT", city)}
+      <div class="wc-weather-top">
+        <div>
+          <div class="wc-weather-temp tabular">${toDisp(wd.tempC)}°${isF ? "F" : "C"}</div>
+          <div class="wc-weather-cond">${escapeHtml(wInfo.desc)}</div>
+        </div>
+        <span class="wc-weather-ico">${widIcon(wInfo.icon)}</span>
+      </div>
+      <div class="wc-weather-foot tabular">
+        <span>C ${toDisp(wd.highC ?? 31)}° · T ${toDisp(wd.lowC ?? 24)}°</span>
+        <span>Độ ẩm ${hum}%</span>
+      </div>
+    `;
+  }
+
   // system default
   const showCpu = opts.showCpu !== false;
   const showRam = opts.showRam !== false;
@@ -414,6 +589,33 @@ function renderWidgets() {
     const body = document.createElement("div");
     body.className = "wc-body";
     body.innerHTML = buildWidgetInnerHtml(w);
+    body.addEventListener("click", async (e) => {
+      const taskBtn = e.target.closest(".wc-task-row");
+      if (taskBtn) {
+        e.stopPropagation();
+        const tidx = Number(taskBtn.dataset.todoIdx);
+        if (Number.isInteger(tidx) && widgetTodos[tidx]) {
+          widgetTodos[tidx].done = !widgetTodos[tidx].done;
+          widgetTodos[tidx].local_dirty = true;
+          updateWidgetsTick("tasks");
+          await invoke("save_data_file", {
+            filename: "todo.txt",
+            content: JSON.stringify(widgetTodos, null, 2)
+          }).catch(() => {});
+          await emit("island-settings-action", { action: "google_tasks_sync" }).catch(() => {});
+        }
+        return;
+      }
+      const mediaBtn = e.target.closest(".wc-media-btn");
+      if (mediaBtn) {
+        e.stopPropagation();
+        const act = mediaBtn.dataset.mediaAct;
+        if (act) {
+          await invoke("media_control", { action: act, positionSecs: null }).catch(() => {});
+          setTimeout(fetchWidgetMedia, 220);
+        }
+      }
+    });
     card.append(actions, body);
 
     let dragging = false;
@@ -423,7 +625,7 @@ function renderWidgets() {
     let origY = 0;
 
     card.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || e.target.closest(".wc-actions")) return;
+      if (e.button !== 0 || e.target.closest(".wc-actions, .wc-task-row, .wc-media-btn")) return;
       dragging = true;
       card.classList.add("dragging");
       card.setPointerCapture(e.pointerId);
@@ -468,6 +670,7 @@ function renderWidgets() {
 
     widgetsCanvas.appendChild(card);
   });
+  syncMediaPolling();
   scheduleSyncRects();
 }
 
@@ -492,12 +695,18 @@ function updateWidgetsTick(reason = "timer") {
       else if (w.type === "battery") shouldUpdate = batSig !== lastBatSig;
     } else if (reason === "agenda") {
       shouldUpdate = w.type === "calendar";
+    } else if (reason === "tasks") {
+      shouldUpdate = w.type === "tasks";
+    } else if (reason === "media") {
+      shouldUpdate = w.type === "media";
+    } else if (reason === "weather") {
+      shouldUpdate = w.type === "weather";
     } else {
       if (w.type === "clock") shouldUpdate = (w.opts?.showSeconds !== false) || minChanged;
       else if (w.type === "digital") shouldUpdate = !!w.opts?.showSeconds || minChanged;
       else if (w.type === "world") shouldUpdate = minChanged;
       else if (w.type === "month" || w.type === "calendar") shouldUpdate = dayChanged;
-      else if (w.type === "system" || w.type === "battery") shouldUpdate = false;
+      else shouldUpdate = false;
     }
 
     if (shouldUpdate) body.innerHTML = buildWidgetInnerHtml(w);
@@ -907,6 +1116,38 @@ listen("island-settings", (e) => {
   }
 }).catch(() => {});
 
+listen("island-file-changed", (e) => {
+  if (viewMode !== "widgets") return;
+  const fn = e?.payload?.filename;
+  const content = e?.payload?.content;
+  if (fn === "todo.txt") {
+    if (content) {
+      try {
+        const arr = JSON.parse(content);
+        if (Array.isArray(arr)) {
+          widgetTodos = arr;
+          updateWidgetsTick("tasks");
+          return;
+        }
+      } catch (_) {}
+    }
+    fetchWidgetTodos();
+  } else if (fn === "weather.txt") {
+    if (content) {
+      try {
+        const parsed = JSON.parse(content);
+        if (parsed && typeof parsed === "object") {
+          widgetWeather = parsed;
+          updateWidgetsTick("weather");
+          return;
+        }
+      } catch (_) {}
+    }
+    fetchWidgetWeather();
+  }
+}).catch(() => {});
+
+document.addEventListener("visibilitychange", syncMediaPolling);
 window.addEventListener("resize", scheduleSyncRects);
 
 (async () => {
@@ -922,8 +1163,7 @@ window.addEventListener("resize", scheduleSyncRects);
     setInterval(refreshSceneStrip, 1800);
   } else {
     widgetsStage.hidden = false;
-    await loadWidgetsData();
-    await fetchAgenda();
+    await Promise.all([loadWidgetsData(), fetchAgenda(), fetchWidgetTodos(), fetchWidgetWeather()]);
     renderWidgets();
     setInterval(updateWidgetsTick, 1000);
     setInterval(fetchAgenda, 5 * 60 * 1000);

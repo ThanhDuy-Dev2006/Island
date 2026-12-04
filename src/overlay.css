@@ -77,6 +77,7 @@ html[data-theme-mode="light"] .ov-search {
 /* Custom Scrollbar (standard + WebKit fallback) */
 .ov-panel,
 .qp-picker-list,
+.qp-mixer-list,
 .qs-results,
 .ag-grid,
 .ovw-grid {
@@ -85,26 +86,27 @@ html[data-theme-mode="light"] .ov-search {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-html[data-theme-mode="light"] :is(.ov-panel, .qp-picker-list, .qs-results, .ag-grid, .ovw-grid) {
+html[data-theme-mode="light"] :is(.ov-panel, .qp-picker-list, .qp-mixer-list, .qs-results, .ag-grid, .ovw-grid) {
   --scrollbar-thumb: rgba(15, 23, 42, 0.24);
 }
 @supports not (scrollbar-color: auto) {
   .ov-panel,
   .qp-picker-list,
+  .qp-mixer-list,
   .qs-results,
   .ag-grid,
   .ovw-grid {
     scrollbar-width: auto;
   }
-  :is(.ov-panel, .qp-picker-list, .qs-results, .ag-grid, .ovw-grid)::-webkit-scrollbar {
+  :is(.ov-panel, .qp-picker-list, .qp-mixer-list, .qs-results, .ag-grid, .ovw-grid)::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
-  :is(.ov-panel, .qp-picker-list, .qs-results, .ag-grid, .ovw-grid)::-webkit-scrollbar-thumb {
+  :is(.ov-panel, .qp-picker-list, .qp-mixer-list, .qs-results, .ag-grid, .ovw-grid)::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);
     border-radius: 999px;
   }
-  :is(.ov-panel, .qp-picker-list, .qs-results, .ag-grid, .ovw-grid)::-webkit-scrollbar-track {
+  :is(.ov-panel, .qp-picker-list, .qp-mixer-list, .qs-results, .ag-grid, .ovw-grid)::-webkit-scrollbar-track {
     background: var(--scrollbar-track);
   }
 }
@@ -301,10 +303,16 @@ html[data-theme-mode="light"] .qp-slider-card {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   padding: 2px 8px;
-  max-width: 154px;
+  max-width: 118px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.qp-mixer-btn {
+  padding: 2px 8px;
+  font-size: 10px;
+  line-height: 1.3;
+  flex: none;
 }
 button.qp-sl-dev {
   cursor: pointer;
@@ -323,6 +331,58 @@ html[data-theme-mode="light"] :is(.qp-sl-badge, .qp-sl-dev) {
 .qp-sl-top b {
   margin-left: auto;
   font-size: 11.5px;
+}
+
+/* Lucian UX/UI Prompt #017 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#017 */
+.qp-sl-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.u017-bubble {
+  position: absolute;
+  left: calc(var(--p, 0.5) * (100% - 16px) + 8px);
+  bottom: calc(100% + 6px);
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: var(--ux-ink, #f5f7ff);
+  color: var(--ux-page, #07080d);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 15;
+  box-shadow: 0 10px 22px -10px var(--ux-shadow-strong, rgba(0, 0, 0, 0.72));
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px) rotate(var(--tilt, 0deg)) scale(0.86);
+  transition: opacity 0.16s var(--ux-ease, ease), transform 0.52s var(--ux-spring, cubic-bezier(0.34, 1.45, 0.64, 1));
+}
+.u017-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 1.5px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.qp-sl-wrap:is(.is-drag, .is-kbd) .u017-bubble {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) rotate(var(--tilt, 0deg)) scale(1.04);
+  transition: opacity 0.1s var(--ux-ease, ease), transform 0.12s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .u017-bubble,
+  .qp-sl-wrap:is(.is-drag, .is-kbd) .u017-bubble {
+    transform: translateX(-50%) translateY(0) rotate(0deg) scale(1) !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 .qp-mute-btn {
   width: 20px;
@@ -355,6 +415,80 @@ html[data-theme-mode="light"] :is(.qp-sl-badge, .qp-sl-dev) {
   flex-wrap: wrap;
   gap: 4px;
   padding-top: 4px;
+}
+.qp-mixer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  max-height: 168px;
+  overflow-y: auto;
+}
+html[data-theme-mode="light"] .qp-mixer-list {
+  border-top-color: rgba(15, 23, 42, 0.09);
+}
+.qp-mixer-row {
+  display: grid;
+  grid-template-columns: 22px minmax(68px, 108px) 1fr 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+}
+html[data-theme-mode="light"] .qp-mixer-row {
+  background: rgba(15, 23, 42, 0.035);
+}
+.qp-mixer-row.is-inactive {
+  opacity: 0.65;
+}
+.qp-mixer-mute {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 0;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.qp-mixer-mute:hover {
+  background: rgba(var(--accent-rgb), 0.25);
+}
+.qp-mixer-mute.muted {
+  background: rgba(248, 113, 113, 0.18);
+  color: #f87171;
+}
+.qp-mixer-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qp-mixer-sl {
+  --slider-track-size: 6px;
+  --slider-thumb-size: 13px;
+  block-size: 20px !important;
+}
+.qp-mixer-pct {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  text-align: right;
+}
+.qp-mixer-empty {
+  padding: 8px 4px;
+  font-size: 11px;
+  color: var(--fg-muted);
+  text-align: center;
 }
 .qp-out-chip {
   border: 1px solid var(--glass-border);
@@ -558,11 +692,19 @@ html[data-theme-mode="light"] .qp-tile.util .qp-tile-badge {
   color: var(--accent);
 }
 
-/* Power 4-column dock */
+/* Power 4-column dock (Lucian #003 hold-to-confirm) */
+/* Lucian UX/UI Prompt #003 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#003 */
 .qp-tile.power {
   padding: 7px 4px;
   border-radius: 11px;
-  gap: 4px;
+  gap: 3px;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+}
+.qp-tile.power > :not(.u003-fill) {
+  position: relative;
+  z-index: 1;
 }
 .qp-tile.power .qp-tile-badge {
   width: 22px;
@@ -578,8 +720,39 @@ html[data-theme-mode="light"] .qp-tile.util .qp-tile-badge {
   border-color: rgba(239, 68, 68, 0.42);
 }
 .qp-tile.power.danger:hover .qp-tile-badge,
+.qp-tile.power.is-holding .qp-tile-badge,
 .qp-tile.power.confirming .qp-tile-badge {
   color: #f87171;
+}
+.u003-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.42), rgba(220, 38, 38, 0.78));
+  clip-path: inset(0 calc(100% - var(--p, 0) * 100%) 0 0 round 11px);
+}
+.qp-tile.power.is-holding {
+  transform: scale(0.97);
+  border-color: #ef4444;
+  color: #fecaca;
+  animation: u003-shake 0.12s linear infinite;
+  animation-play-state: var(--shake, paused);
+}
+.qp-tile.power.is-holding .qp-tile-sub {
+  color: #fecaca;
+  font-weight: 700;
+}
+@keyframes u003-shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -0.6px 0.3px; }
+  75% { translate: 0.6px -0.3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qp-tile.power.is-holding {
+    animation: none !important;
+    transform: none;
+  }
 }
 .qp-tile.power.confirming {
   background: rgba(239, 68, 68, 0.22);
@@ -806,7 +979,9 @@ html[data-theme-mode="light"] .qp-media-card {
   padding: 8px 14px 2px;
   flex-shrink: 0;
 }
+/* Lucian UX/UI Prompt #046 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#046 */
 .qs-results {
+  position: relative;
   flex: 1 1 auto;
   overflow-y: auto;
   padding: 8px;
@@ -814,7 +989,29 @@ html[data-theme-mode="light"] .qp-media-card {
   flex-direction: column;
   gap: 4px;
 }
+.u046-hl {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  height: var(--h, 46px);
+  border-radius: 11px;
+  background: var(--ux-accent-soft, var(--accent-soft));
+  box-shadow: inset 3px 0 0 var(--ux-accent, var(--accent)), inset 0 0 0 1px rgba(var(--accent-rgb), 0.36);
+  transform: translateY(var(--y, 0));
+  transition: transform 0.38s var(--ux-spring, var(--spring-phy)), height 0.22s var(--ux-ease, ease), opacity 0.18s ease;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+}
+.u046-mark {
+  background: none;
+  color: var(--ux-accent, var(--accent));
+  font-weight: 800;
+}
 .qs-row {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -824,13 +1021,28 @@ html[data-theme-mode="light"] .qp-media-card {
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease;
 }
-.qs-row:hover,
-.qs-row.selected {
-  background: var(--card-bg-hover);
-  border-color: var(--glass-border);
+.qs-row:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+html[data-theme-mode="light"] .qs-row:hover {
+  background: rgba(15, 23, 42, 0.045);
 }
 .qs-row.selected {
-  border-color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+}
+.qs-row.is-todo-done .qs-row-title {
+  text-decoration: line-through;
+  opacity: 0.62;
+}
+.qs-row-ico.is-todo-done {
+  background: rgba(16, 185, 129, 0.18);
+  color: #10b981;
+}
+@media (prefers-reduced-motion: reduce) {
+  .u046-hl {
+    transition-duration: 0.001ms !important;
+  }
 }
 .qs-row-ico {
   width: 30px;

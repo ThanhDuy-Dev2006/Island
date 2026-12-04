@@ -124,8 +124,105 @@ function updateSliderCssVal(sl) {
   const min = Number(sl.min) || 0;
   const max = Number(sl.max) || 100;
   const v = Number(sl.value) || 0;
-  const pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+  const p = max > min ? (v - min) / (max - min) : 0;
+  const pct = p * 100;
   sl.style.setProperty("--val", `${pct.toFixed(1)}%`);
+  const wrap = sl.closest(".qp-sl-wrap");
+  if (wrap) {
+    wrap.style.setProperty("--p", Math.max(0, Math.min(1, p)).toFixed(4));
+    const bub = wrap.querySelector(".u017-bubble");
+    if (bub) bub.textContent = `${Math.round(v)}%`;
+  }
+}
+
+/* Lucian UX/UI Prompt #017 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#017 */
+function isReducedMotionPreferred() {
+  return Boolean(
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ||
+    document.documentElement.classList.contains("reduce-fx")
+  );
+}
+
+function initTiltingBubbleSlider(sl) {
+  if (!sl || sl.dataset.u017Init === "1") return;
+  const wrap = sl.closest(".qp-sl-wrap");
+  const bubble = wrap?.querySelector(".u017-bubble");
+  if (!wrap || !bubble) return;
+  sl.dataset.u017Init = "1";
+
+  let dragging = false;
+  let lastX = 0;
+  let lastT = 0;
+  let stillTimer = null;
+  let kbdTimer = null;
+
+  const setTilt = (deg) => {
+    if (isReducedMotionPreferred()) {
+      bubble.style.setProperty("--tilt", "0deg");
+      return;
+    }
+    const clamped = Math.max(-14, Math.min(14, deg));
+    bubble.style.setProperty("--tilt", `${clamped.toFixed(1)}deg`);
+    clearTimeout(stillTimer);
+    stillTimer = setTimeout(() => {
+      bubble.style.setProperty("--tilt", "0deg");
+    }, 90);
+  };
+
+  sl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    lastX = e.clientX;
+    lastT = performance.now();
+    wrap.classList.add("is-drag");
+    updateSliderCssVal(sl);
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const now = performance.now();
+    const dt = Math.max(8, now - lastT);
+    const vel = (e.clientX - lastX) / dt;
+    lastX = e.clientX;
+    lastT = now;
+    setTilt(-vel * 14);
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    wrap.classList.remove("is-drag");
+    clearTimeout(stillTimer);
+    bubble.style.setProperty("--tilt", "0deg");
+  };
+
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  sl.addEventListener("blur", endDrag);
+  sl.addEventListener("input", () => updateSliderCssVal(sl));
+
+  sl.addEventListener("keydown", (e) => {
+    const dirMap = {
+      ArrowRight: -9,
+      ArrowUp: -9,
+      PageUp: -12,
+      End: -12,
+      ArrowLeft: 9,
+      ArrowDown: 9,
+      PageDown: 12,
+      Home: 12
+    };
+    if (!(e.key in dirMap)) return;
+    wrap.classList.add("is-kbd");
+    setTilt(dirMap[e.key]);
+    clearTimeout(kbdTimer);
+    kbdTimer = setTimeout(() => {
+      wrap.classList.remove("is-kbd");
+      bubble.style.setProperty("--tilt", "0deg");
+    }, 480);
+  });
+
+  updateSliderCssVal(sl);
 }
 
 // ============================================================
@@ -172,7 +269,9 @@ const OV_ICONS = {
   clipboard: '<rect x="8" y="2" width="8" height="4" rx="1" fill="currentColor" fill-opacity="0.18"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
   info: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/>',
   minimize: '<line x1="5" y1="12" x2="19" y2="12"/>',
-  close: '<path d="M18 6 6 18M6 6l12 12"/>'
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  todo_open: '<rect x="4" y="4" width="16" height="16" rx="4.5" fill="currentColor" fill-opacity="0.1"/>',
+  todo_done: '<rect x="4" y="4" width="16" height="16" rx="4.5" fill="currentColor" fill-opacity="0.2"/><path d="m8.5 12.2 2.4 2.4 4.8-5.2"/>'
 };
 
 function ovIcon(name, cls = "ov-svg") {
@@ -201,8 +300,8 @@ const DEFAULT_CC_TILES = [
   { id: "open_recycle_bin", label: "Thùng rác", group: "utilities", action: "open_recycle_bin" },
   { id: "lock", label: "Khóa máy", group: "power", action: "lock" },
   { id: "sleep", label: "Ngủ", group: "power", action: "sleep" },
-  { id: "restart", label: "Khởi động", group: "power", action: "restart", confirm: true, danger: true },
-  { id: "shutdown", label: "Tắt máy", group: "power", action: "shutdown", confirm: true, danger: true }
+  { id: "restart", label: "Khởi động lại", group: "power", action: "restart", holdConfirm: true, danger: true },
+  { id: "shutdown", label: "Tắt máy", group: "power", action: "shutdown", holdConfirm: true, danger: true }
 ];
 
 let ccHiddenIds = new Set();
@@ -212,10 +311,12 @@ let qpRadios = { wifi: true, bluetooth: true };
 let qpDarkMode = true;
 let qpFocusOn = false;
 let qpAudioOutputsOpen = false;
+let qpMixerOpen = false;
 let qpVolMuted = false;
 let qpLastSongKey = null;
 let qpBrightDebounce = null;
 let qpVolDebounce = null;
+const qpMixerDebounces = new Map();
 let qpPendingConfirm = "";
 
 async function loadCcLayout() {
@@ -238,6 +339,99 @@ function updateQpClock() {
   if (!el) return;
   const d = new Date();
   el.textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/* Lucian UX/UI Prompt #003 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#003 */
+function attachHoldToConfirmTile(btn, tile) {
+  const HOLD_MS = 1100;
+  const subEl = btn.querySelector(".qp-tile-sub");
+  const defaultSub = subEl ? subEl.textContent : "";
+  let p = 0;
+  let raf = 0;
+  let last = 0;
+  let holding = false;
+  let finished = false;
+
+  const setProgress = (v) => {
+    p = v;
+    btn.style.setProperty("--p", v.toFixed(4));
+  };
+
+  const complete = async () => {
+    holding = false;
+    finished = true;
+    raf = 0;
+    last = 0;
+    btn.classList.remove("is-holding");
+    btn.style.setProperty("--shake", "paused");
+    if (subEl) subEl.textContent = "Đang thực hiện...";
+    await invoke("run_system_action", { action: tile.action }).catch(() => {});
+    closeOverlay();
+  };
+
+  const tick = (now) => {
+    if (!btn.isConnected || ccEditing) {
+      raf = 0;
+      return;
+    }
+    const dt = now - (last || now);
+    last = now;
+    if (holding) setProgress(Math.min(1, p + dt / HOLD_MS));
+    else setProgress(Math.max(0, p - dt / (HOLD_MS / 2.4)));
+    btn.style.setProperty("--shake", holding && p > 0.55 && !isReducedMotionPreferred() ? "running" : "paused");
+    if (p >= 1 && holding) {
+      complete();
+      return;
+    }
+    if (holding || p > 0) raf = requestAnimationFrame(tick);
+    else {
+      raf = 0;
+      last = 0;
+    }
+  };
+
+  const start = () => {
+    if (ccEditing || finished) return;
+    holding = true;
+    btn.classList.add("is-holding");
+    if (subEl) subEl.textContent = "Giữ 1s...";
+    if (!raf) {
+      last = 0;
+      raf = requestAnimationFrame(tick);
+    }
+  };
+
+  const stop = () => {
+    if (!holding && p === 0) return;
+    holding = false;
+    btn.classList.remove("is-holding");
+    btn.style.setProperty("--shake", "paused");
+    if (subEl && !finished) subEl.textContent = defaultSub;
+    if (!raf && p > 0) raf = requestAnimationFrame(tick);
+  };
+
+  btn.addEventListener("pointerdown", (e) => {
+    if (ccEditing || e.button !== 0) return;
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    start();
+  });
+  btn.addEventListener("pointerup", stop);
+  btn.addEventListener("pointercancel", stop);
+  btn.addEventListener("lostpointercapture", stop);
+  btn.addEventListener("blur", stop);
+  btn.addEventListener("contextmenu", (e) => {
+    if (!ccEditing) e.preventDefault();
+  });
+  btn.addEventListener("keydown", (e) => {
+    if (ccEditing) return;
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      if (!e.repeat) start();
+    }
+  });
+  btn.addEventListener("keyup", (e) => {
+    if (e.key === " " || e.key === "Enter") stop();
+  });
 }
 
 function renderQpTiles(hw = null) {
@@ -270,6 +464,7 @@ function renderQpTiles(hw = null) {
       sub = qpFocusOn ? "Đang bật" : "Tắt";
     }
 
+    const isHoldTile = !!(tile.holdConfirm && (tile.id === "shutdown" || tile.id === "restart"));
     const isConfirming = tile.confirm && qpPendingConfirm === tile.id;
     const grp = tile.group || "utilities";
     btn.className = [
@@ -297,6 +492,14 @@ function renderQpTiles(hw = null) {
         ${tile.kind === "picker" ? `<span class="qp-tile-chev">${ovIcon("chevron_right", "ov-svg-sm")}</span>` : ""}
         ${editBadge}
       `;
+    } else if (isHoldTile) {
+      btn.innerHTML = `
+        <span class="u003-fill" aria-hidden="true"></span>
+        ${icoHtml}
+        <span class="qp-tile-lbl">${escapeHtml(tile.label)}</span>
+        <span class="qp-tile-sub">Giữ 1.1s</span>
+        ${editBadge}
+      `;
     } else {
       btn.innerHTML = `
         ${icoHtml}
@@ -307,7 +510,11 @@ function renderQpTiles(hw = null) {
 
     btn.title = ccEditing
       ? (isHidden ? "Bấm để hiện lại ô này" : "Bấm để ẩn ô này")
-      : (isConfirming ? "Bấm lần nữa để xác nhận!" : tile.label);
+      : (isHoldTile ? `Nhấn và giữ 1.1 giây để ${tile.label.toLowerCase()}` : (isConfirming ? "Bấm lần nữa để xác nhận!" : tile.label));
+
+    if (isHoldTile && !ccEditing) {
+      attachHoldToConfirmTile(btn, tile);
+    }
 
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
@@ -316,6 +523,10 @@ function renderQpTiles(hw = null) {
         else ccHiddenIds.add(tile.id);
         await saveCcLayout();
         renderQpTiles(hw);
+        return;
+      }
+      if (isHoldTile) {
+        e.preventDefault();
         return;
       }
       if (tile.id === "wifi" || tile.id === "bluetooth") {
@@ -474,6 +685,84 @@ async function refreshAudioOutputsUI() {
   });
 }
 
+async function refreshAudioMixerUI() {
+  const box = document.getElementById("qpMixerList");
+  const btn = document.getElementById("btnQpMixer");
+  if (btn) btn.classList.toggle("active", qpMixerOpen);
+  if (!box) return;
+  box.hidden = !qpMixerOpen;
+  if (!qpMixerOpen) return;
+
+  const rawSessions = await invoke("list_audio_sessions").catch(() => []);
+  const sessions = Array.isArray(rawSessions) ? rawSessions : [];
+  box.innerHTML = "";
+  if (sessions.length === 0) {
+    box.innerHTML = `<div class="qp-mixer-empty">Chưa có ứng dụng nào đang phát âm thanh.</div>`;
+    return;
+  }
+
+  sessions.forEach((sess) => {
+    const row = document.createElement("div");
+    row.className = "qp-mixer-row" + (sess.active === false ? " is-inactive" : "");
+    const rawVol = Number(sess.volume);
+    const vol = Number.isFinite(rawVol) ? Math.max(0, Math.min(100, Math.round(rawVol))) : 100;
+    let isMuted = !!sess.muted;
+
+    const muteBtn = document.createElement("button");
+    muteBtn.type = "button";
+    muteBtn.className = "qp-mixer-mute" + (isMuted ? " muted" : "");
+    muteBtn.title = isMuted ? `Bật tiếng ${sess.name || "ứng dụng"}` : `Tắt tiếng ${sess.name || "ứng dụng"}`;
+    muteBtn.setAttribute("aria-label", muteBtn.title);
+    muteBtn.innerHTML = ovIcon(isMuted ? "vol_mute" : "vol_on", "ov-svg-sm");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "qp-mixer-name";
+    nameEl.textContent = sess.name || `PID ${sess.pid}`;
+    nameEl.title = sess.name || "";
+
+    const sl = document.createElement("input");
+    sl.type = "range";
+    sl.className = "glass-slider qp-mixer-sl";
+    sl.min = "0";
+    sl.max = "100";
+    sl.value = String(vol);
+    sl.setAttribute("aria-label", `Âm lượng ${sess.name || "ứng dụng"}`);
+    updateSliderCssVal(sl);
+
+    const pctEl = document.createElement("span");
+    pctEl.className = "qp-mixer-pct tabular";
+    pctEl.textContent = isMuted ? "Tắt" : `${vol}%`;
+
+    muteBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      isMuted = !isMuted;
+      muteBtn.classList.toggle("muted", isMuted);
+      muteBtn.innerHTML = ovIcon(isMuted ? "vol_mute" : "vol_on", "ov-svg-sm");
+      const curVol = Math.max(0, Math.min(100, Math.round(Number(sl.value) || 0)));
+      pctEl.textContent = isMuted ? "Tắt" : `${curVol}%`;
+      invoke("set_audio_session_volume", { pid: sess.pid, volume: curVol, muted: isMuted }).catch(() => {});
+    });
+
+    sl.addEventListener("input", () => {
+      updateSliderCssVal(sl);
+      const lvl = Math.max(0, Math.min(100, Math.round(Number(sl.value) || 0)));
+      if (isMuted) {
+        isMuted = false;
+        muteBtn.classList.remove("muted");
+        muteBtn.innerHTML = ovIcon("vol_on", "ov-svg-sm");
+      }
+      pctEl.textContent = `${lvl}%`;
+      clearTimeout(qpMixerDebounces.get(sess.pid));
+      qpMixerDebounces.set(sess.pid, setTimeout(() => {
+        invoke("set_audio_session_volume", { pid: sess.pid, volume: lvl, muted: false }).catch(() => {});
+      }, 40));
+    });
+
+    row.append(muteBtn, nameEl, sl, pctEl);
+    box.appendChild(row);
+  });
+}
+
 async function refreshQuickPanel() {
   updateQpClock();
   const [radios, bright, dark, hw, media] = await Promise.all([
@@ -524,6 +813,7 @@ async function refreshQuickPanel() {
   updateQpMediaUI(media);
   renderQpTiles(hw);
   await refreshAudioOutputsUI();
+  if (qpMixerOpen) await refreshAudioMixerUI();
 }
 
 function updateQpMediaUI(media) {
@@ -567,8 +857,24 @@ document.getElementById("btnQpResetLayout")?.addEventListener("click", async () 
 });
 document.getElementById("qpAudioDevName")?.addEventListener("click", () => {
   qpAudioOutputsOpen = !qpAudioOutputsOpen;
+  if (qpAudioOutputsOpen && qpMixerOpen) {
+    qpMixerOpen = false;
+    const mixBox = document.getElementById("qpMixerList");
+    const mixBtn = document.getElementById("btnQpMixer");
+    if (mixBox) mixBox.hidden = true;
+    if (mixBtn) mixBtn.classList.remove("active");
+  }
   const box = document.getElementById("qpAudioOutputs");
   if (box) box.hidden = !qpAudioOutputsOpen;
+});
+document.getElementById("btnQpMixer")?.addEventListener("click", async () => {
+  qpMixerOpen = !qpMixerOpen;
+  if (qpMixerOpen && qpAudioOutputsOpen) {
+    qpAudioOutputsOpen = false;
+    const outBox = document.getElementById("qpAudioOutputs");
+    if (outBox) outBox.hidden = true;
+  }
+  await refreshAudioMixerUI();
 });
 document.getElementById("btnQpPickerScan")?.addEventListener("click", () => renderNetPicker(true));
 document.getElementById("btnQpPickerRadio")?.addEventListener("click", async () => {
@@ -653,6 +959,7 @@ let qsApps = [];
 let qsFiles = [];
 let qsClipTexts = [];
 let qsClipImages = [];
+let qsTodos = [];
 let qsSelectedIdx = 0;
 let qsDisplayedItems = [];
 let qsMathResult = null;
@@ -726,6 +1033,77 @@ async function refreshQsFiles() {
   }
   if (!Array.isArray(qsFiles)) qsFiles = [];
   renderQuickSearch();
+}
+
+/* Lucian UX/UI Prompt #046 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#046 */
+function highlightMatchHtml(text, query) {
+  const s = String(text ?? "");
+  const q = String(query || "").trim();
+  if (!q) return escapeHtml(s);
+  const ql = q.toLowerCase();
+  const idx = s.toLowerCase().indexOf(ql);
+  if (idx >= 0) {
+    return (
+      escapeHtml(s.slice(0, idx)) +
+      `<mark class="u046-mark">${escapeHtml(s.slice(idx, idx + q.length))}</mark>` +
+      escapeHtml(s.slice(idx + q.length))
+    );
+  }
+  let qi = 0;
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (qi < ql.length && ch.toLowerCase() === ql[qi]) {
+      out += `<mark class="u046-mark">${escapeHtml(ch)}</mark>`;
+      qi++;
+    } else {
+      out += escapeHtml(ch);
+    }
+  }
+  return qi === ql.length ? out : escapeHtml(s);
+}
+
+function syncQsHighlight(instant = false) {
+  const resultsEl = document.getElementById("qsResults");
+  if (!resultsEl) return;
+  const hl = resultsEl.querySelector(".u046-hl");
+  if (!hl) return;
+  const rows = resultsEl.querySelectorAll(".qs-row");
+  const target = rows[qsSelectedIdx] || resultsEl.querySelector(".qs-row.selected");
+  if (!target) {
+    hl.style.opacity = "0";
+    return;
+  }
+  if (instant || isReducedMotionPreferred()) hl.style.transition = "none";
+  hl.style.opacity = "1";
+  hl.style.setProperty("--y", `${target.offsetTop}px`);
+  hl.style.setProperty("--h", `${target.offsetHeight || 46}px`);
+  if (instant || isReducedMotionPreferred()) {
+    void hl.offsetWidth;
+    hl.style.transition = "";
+  }
+}
+
+function selectQsRow(nextIdx, instant = false) {
+  const resultsEl = document.getElementById("qsResults");
+  if (!resultsEl || qsDisplayedItems.length === 0) return;
+  qsSelectedIdx = (nextIdx + qsDisplayedItems.length) % qsDisplayedItems.length;
+  const rows = resultsEl.querySelectorAll(".qs-row");
+  rows.forEach((r, idx) => r.classList.toggle("selected", idx === qsSelectedIdx));
+  syncQsHighlight(instant);
+}
+
+async function refreshQsTodos() {
+  try {
+    const raw = await invoke("load_data_file", { filename: "todo.txt" });
+    const parsed = raw ? JSON.parse(raw) : [];
+    qsTodos = Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    qsTodos = [];
+  }
+  if (currentView === "quick_search" && qsTab === "todos") {
+    renderQuickSearch();
+  }
 }
 
 async function refreshQsClipboard() {
@@ -811,28 +1189,45 @@ function renderQuickSearch() {
         color: parseColorCss(it.text)
       }));
     items = [...imgs, ...texts];
+  } else if (qsTab === "todos") {
+    items = (qsTodos || [])
+      .map((t, todoIdx) => ({ t, todoIdx, _score: fuzzyScoreJs(q, String(t?.text || "")) }))
+      .filter((x) => x._score !== null)
+      .sort((a, b) => (q ? b._score - a._score : Number(!!a.t?.done) - Number(!!b.t?.done)))
+      .map(({ t, todoIdx }) => ({
+        type: "todo",
+        todoIdx,
+        title: String(t?.text || ""),
+        sub: (t?.done ? "Đã hoàn thành" : "Chưa xong") + (t?.due ? ` · Hạn ${t.due}` : "") + (t?.google_id ? " · Google Tasks" : ""),
+        done: !!t?.done
+      }));
   }
 
   qsDisplayedItems = items;
   if (qsSelectedIdx >= items.length) qsSelectedIdx = Math.max(0, items.length - 1);
   if (countEl) countEl.textContent = `${items.length} mục`;
 
-  resultsEl.innerHTML = "";
+  resultsEl.innerHTML = `<span class="u046-hl" aria-hidden="true"></span>`;
   if (items.length === 0) {
-    resultsEl.innerHTML = `<div class="qs-empty">Không tìm thấy mục phù hợp.</div>`;
+    resultsEl.innerHTML += `<div class="qs-empty">Không tìm thấy mục phù hợp.</div>`;
+    syncQsHighlight(true);
     return;
   }
 
   items.forEach((item, idx) => {
     const row = document.createElement("div");
-    row.className = "qs-row" + (idx === qsSelectedIdx ? " selected" : "");
+    row.className = "qs-row" + (idx === qsSelectedIdx ? " selected" : "") + (item.type === "todo" && item.done ? " is-todo-done" : "");
     let icoHtml = ovIcon("file");
+    let icoCls = "qs-row-ico";
     if (item.type === "app") icoHtml = ovIcon("app_fallback");
     else if (item.type === "file") icoHtml = ovIcon(item.isDir ? "folder" : "file");
     else if (item.type === "action") icoHtml = ovIcon(item.iconKey || "info");
     else if (item.type === "clip_img") icoHtml = `<img src="${item.thumb}" alt="" />`;
     else if (item.type === "clip_text") {
       icoHtml = item.color ? `<span class="qs-swatch" style="background:${escapeHtml(item.color)}"></span>` : ovIcon(item.pinned ? "pin" : "clipboard");
+    } else if (item.type === "todo") {
+      icoHtml = ovIcon(item.done ? "todo_done" : "todo_open");
+      if (item.done) icoCls += " is-todo-done";
     }
 
     let actsHtml = "";
@@ -855,9 +1250,9 @@ function renderQuickSearch() {
     }
 
     row.innerHTML = `
-      <div class="qs-row-ico">${icoHtml}</div>
+      <div class="${icoCls}">${icoHtml}</div>
       <div class="qs-row-body">
-        <div class="qs-row-title">${escapeHtml(item.title)}</div>
+        <div class="qs-row-title">${highlightMatchHtml(item.title, q)}</div>
         <div class="qs-row-sub">${escapeHtml(item.sub)}</div>
       </div>
       <div class="qs-row-acts">${actsHtml}</div>
@@ -910,9 +1305,16 @@ function renderQuickSearch() {
       refreshQsClipboard();
     });
 
-    row.addEventListener("click", () => executeQsItem(item));
+    row.addEventListener("pointermove", () => {
+      if (qsSelectedIdx !== idx) selectQsRow(idx, false);
+    });
+    row.addEventListener("click", () => {
+      selectQsRow(idx, false);
+      executeQsItem(item);
+    });
     resultsEl.appendChild(row);
   });
+  requestAnimationFrame(() => syncQsHighlight(true));
 }
 
 async function executeQsItem(item) {
@@ -938,6 +1340,18 @@ async function executeQsItem(item) {
     navigator.clipboard?.writeText(item.text).catch(() => {});
     showToast("Đã sao chép văn bản vào Clipboard");
     closeOverlay();
+  } else if (item.type === "todo") {
+    const t = qsTodos[item.todoIdx];
+    if (!t) return;
+    t.done = !t.done;
+    t.local_dirty = true;
+    await invoke("save_data_file", {
+      filename: "todo.txt",
+      content: JSON.stringify(qsTodos, null, 2)
+    }).catch(() => {});
+    await emit("island-settings-action", { action: "google_tasks_sync" }).catch(() => {});
+    showToast(t.done ? "Đã đánh dấu hoàn thành" : "Đã mở lại công việc");
+    renderQuickSearch();
   }
 }
 
@@ -953,6 +1367,7 @@ function setQsTab(tab) {
   document.querySelectorAll(".qs-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (tab === "files") refreshQsFiles();
   else if (tab === "clipboard") refreshQsClipboard();
+  else if (tab === "todos") refreshQsTodos();
   else renderQuickSearch();
 }
 
@@ -1166,7 +1581,7 @@ async function openView(view) {
     await loadCcLayout();
     await refreshQuickPanel();
   } else if (currentView === "quick_search") {
-    await ensureAppsLoaded();
+    await Promise.all([ensureAppsLoaded(), refreshQsTodos()]);
     renderQuickSearch();
     requestAnimationFrame(() => document.getElementById("qsInput")?.focus());
   } else if (currentView === "app_grid") {
@@ -1196,24 +1611,22 @@ window.addEventListener("keydown", (e) => {
   }
   if (currentView !== "quick_search") return;
 
-  if (e.ctrlKey && ["1", "2", "3", "4"].includes(e.key)) {
+  if (e.ctrlKey && ["1", "2", "3", "4", "5"].includes(e.key)) {
     e.preventDefault();
-    const map = { "1": "apps", "2": "files", "3": "actions", "4": "clipboard" };
+    const map = { "1": "apps", "2": "files", "3": "actions", "4": "clipboard", "5": "todos" };
     setQsTab(map[e.key]);
     return;
   }
   if (e.key === "ArrowDown") {
     e.preventDefault();
     if (qsDisplayedItems.length > 0) {
-      qsSelectedIdx = (qsSelectedIdx + 1) % qsDisplayedItems.length;
-      renderQuickSearch();
+      selectQsRow(qsSelectedIdx + 1, false);
       document.querySelector(".qs-row.selected")?.scrollIntoView({ block: "nearest" });
     }
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
     if (qsDisplayedItems.length > 0) {
-      qsSelectedIdx = (qsSelectedIdx + qsDisplayedItems.length - 1) % qsDisplayedItems.length;
-      renderQuickSearch();
+      selectQsRow(qsSelectedIdx - 1, false);
       document.querySelector(".qs-row.selected")?.scrollIntoView({ block: "nearest" });
     }
   } else if (e.key === "Enter") {
@@ -1279,8 +1692,25 @@ listen("island-clipboard-image", (e) => {
   }
 }).catch(() => {});
 
+listen("island-file-changed", (e) => {
+  if (e?.payload?.filename !== "todo.txt") return;
+  if (e.payload.content) {
+    try {
+      const parsed = JSON.parse(e.payload.content);
+      if (Array.isArray(parsed)) {
+        qsTodos = parsed;
+        if (currentView === "quick_search" && qsTab === "todos") renderQuickSearch();
+        return;
+      }
+    } catch (_) {}
+  }
+  if (currentView === "quick_search") refreshQsTodos();
+}).catch(() => {});
+
 // Boot initialization
 (async () => {
+  initTiltingBubbleSlider(document.getElementById("slQpBright"));
+  initTiltingBubbleSlider(document.getElementById("slQpVol"));
   try {
     const raw = await invoke("load_data_file", { filename: "settings.txt" });
     if (raw) {

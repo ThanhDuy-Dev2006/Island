@@ -77,9 +77,11 @@ button:active {
   backface-visibility: hidden;
   background: #000000;
   border-radius: 0 0 var(--r) var(--r);
-  transition: width 0.3s var(--spring),
-              height 0.3s var(--spring),
-              border-radius 0.26s ease;
+  /* Lucian UX/UI Prompt #459 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#459 */
+  transition: width 0.52s cubic-bezier(0.3, 1.32, 0.5, 1),
+              height 0.52s cubic-bezier(0.3, 1.32, 0.5, 1),
+              border-radius 0.48s cubic-bezier(0.3, 1.2, 0.5, 1),
+              transform 0.45s cubic-bezier(0.34, 1.6, 0.5, 1);
   font-family: var(--ui);
   color: #ffffff;
   font-size: 13px;
@@ -7215,4 +7217,104 @@ body.is-resizing-ai {
   vertical-align: -1.5px;
   flex: none;
   pointer-events: none;
+}
+
+/* Lucian UX/UI Prompt #459 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#459 */
+@keyframes u459-pop {
+  0% { transform: translateZ(0) scale(0.975, 0.96); }
+  55% { transform: translateZ(0) scale(1.014, 1.018); }
+  100% { transform: translateZ(0) scale(1, 1); }
+}
+.mn.u459-pop:not(.reduce-fx):not(.fast-anim) {
+  animation: u459-pop 0.44s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.mn.reduce-fx.u459-pop {
+  animation: none !important;
+}
+
+/* Lucian UX/UI Prompt #474 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#474 */
+#layerMedia,
+.l-music {
+  isolation: isolate;
+}
+#layerMedia::after,
+.l-music::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 42%);
+  opacity: 0.72;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+#layerMedia.is-playing::after,
+.l-music.is-playing::after,
+.mn[data-s="music"] .l-music.is-playing::after {
+  opacity: 1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+#layerMedia .art,
+.l-music .art,
+.l-lyrics .art {
+  transform: scale(0.95);
+  transition: transform 0.7s cubic-bezier(0.34, 1.7, 0.5, 1), box-shadow 0.5s ease, border-color 0.4s ease;
+}
+#layerMedia .art::after,
+.l-music .art::after,
+.l-lyrics .art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 38%, rgba(255, 255, 255, 0) 62%);
+  opacity: 0.55;
+  transition: opacity 0.5s ease;
+}
+#layerMedia.is-playing .art,
+.l-music.is-playing .art,
+.l-lyrics.is-playing .art {
+  transform: scale(1.02);
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 12px 24px -10px rgba(0, 0, 0, 0.78),
+    0 4px 16px -4px rgba(var(--album-glow-rgb, 56, 189, 248), 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+#layerMedia.is-playing .art::after,
+.l-music.is-playing .art::after,
+.l-lyrics.is-playing .art::after {
+  opacity: 0.9;
+}
+.mn.reduce-fx #layerMedia .art,
+.mn.reduce-fx .l-music .art,
+.mn.reduce-fx .l-lyrics .art,
+.mn.reduce-fx #layerMedia::after,
+.mn.reduce-fx .l-music::after {
+  transition: none !important;
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn,
+  .mn::before,
+  .mn::after,
+  .ly,
+  #layerMedia .art,
+  .l-music .art,
+  .l-lyrics .art,
+  #layerMedia::after,
+  .l-music::after {
+    transition-duration: 0.01ms !important;
+  }
+  .mn.u459-pop {
+    animation: none !important;
+  }
+  #layerMedia .art,
+  .l-music .art,
+  .l-lyrics .art {
+    transform: none !important;
+  }
 }

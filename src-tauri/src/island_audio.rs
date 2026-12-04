@@ -1,18 +1,25 @@
 use serde::Serialize;
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use windows::core::{GUID, PCSTR, PCWSTR};
-use windows::Win32::Foundation::PROPERTYKEY;
+use windows::core::{Interface, GUID, PCSTR, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY, S_OK};
 use windows::Win32::Media::Audio::{
-    eCommunications, eConsole, eMultimedia, eRender, IAudioCaptureClient, IAudioClient,
-    IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED,
+    eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive,
+    AudioSessionStateInactive, IAudioCaptureClient, IAudioClient, IAudioSessionControl,
+    IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionManager2, IMMDevice,
+    IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED,
     AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
 };
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
     COINIT_MULTITHREADED, STGM_READ,
+};
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowA, IsWindowVisible, ShowWindow, SW_HIDE};
@@ -29,12 +36,46 @@ static SPEC_ATOMICS: [AtomicU32; SPEC] = [const { AtomicU32::new(0) }; SPEC];
 static OUTPUT_NAME: Mutex<String> = Mutex::new(String::new());
 static STARTED: OnceLock<()> = OnceLock::new();
 static ACTIVE_AUDIO: AtomicBool = AtomicBool::new(false);
+static PAUSED_FOR_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_paused_for_fullscreen(paused: bool) {
+    let prev = PAUSED_FOR_FULLSCREEN.swap(paused, Ordering::Relaxed);
+    if paused && !prev {
+        store_silent_zero();
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AudioOutputDevice {
     pub id: String,
     pub name: String,
     pub is_default: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AudioAppSession {
+    pub pid: u32,
+    pub name: String,
+    pub volume: u8,
+    pub muted: bool,
+    pub active: bool,
+}
+
+struct ComGuard(bool);
+
+impl ComGuard {
+    fn init() -> Self {
+        let ok = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+        Self(ok)
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
 }
 
 pub fn spec_ranges() -> [(usize, usize); SPEC] {
@@ -312,6 +353,13 @@ unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static s
     let mut silent_runs = 0u32;
 
     loop {
+        if PAUSED_FOR_FULLSCREEN.load(Ordering::Relaxed) {
+            if ACTIVE_AUDIO.load(Ordering::Relaxed) {
+                store_silent_zero();
+            }
+            std::thread::sleep(Duration::from_millis(250));
+            continue;
+        }
         let sleep_ms = if silent_runs > 35 { 150 } else { 32 };
         std::thread::sleep(Duration::from_millis(sleep_ms));
 
@@ -394,6 +442,13 @@ pub fn start_loopback() {
                 let _com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
                 let mut analyzer = Analyzer::new();
                 loop {
+                    if PAUSED_FOR_FULLSCREEN.load(Ordering::Relaxed) {
+                        if ACTIVE_AUDIO.load(Ordering::Relaxed) {
+                            store_silent_zero();
+                        }
+                        std::thread::sleep(Duration::from_millis(250));
+                        continue;
+                    }
                     if let Err(_) = unsafe { run_loopback_session(&mut analyzer) } {
                         store_silent_zero();
                         std::thread::sleep(Duration::from_millis(2000));
@@ -532,6 +587,183 @@ pub fn hide_native_volume_osd() {
             }
         }
     }
+}
+
+unsafe fn default_session_enumerator() -> Option<IAudioSessionEnumerator> {
+    let enumerator: IMMDeviceEnumerator =
+        unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok()?;
+    let device = unsafe { enumerator.GetDefaultAudioEndpoint(eRender, eConsole) }.ok()?;
+    let mgr: IAudioSessionManager2 = unsafe { device.Activate(CLSCTX_ALL, None) }.ok()?;
+    unsafe { mgr.GetSessionEnumerator() }.ok()
+}
+
+fn format_session_name(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let file_part = if trimmed.contains('\\') || trimmed.contains('/') {
+        Path::new(trimmed)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(trimmed)
+    } else {
+        trimmed
+    };
+    let no_ext = if file_part.len() >= 4 {
+        let idx = file_part.len() - 4;
+        if file_part.is_char_boundary(idx) && file_part[idx..].eq_ignore_ascii_case(".exe") {
+            &file_part[..idx]
+        } else {
+            file_part
+        }
+    } else {
+        file_part
+    };
+    let cleaned = no_ext.trim();
+    if cleaned.is_empty() {
+        return String::new();
+    }
+    let mut chars = cleaned.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
+unsafe fn resolve_session_app_name(pid: u32, ctrl: &IAudioSessionControl) -> String {
+    if let Ok(proc_handle) = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = unsafe {
+            QueryFullProcessImageNameW(
+                proc_handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &mut len,
+            )
+        };
+        let _ = unsafe { CloseHandle(proc_handle) };
+        if ok.is_ok() && len > 0 {
+            let full = String::from_utf16_lossy(&buf[..len as usize]);
+            let formatted = format_session_name(&full);
+            if !formatted.is_empty() {
+                return formatted;
+            }
+        }
+    }
+    if let Ok(disp) = unsafe { ctrl.GetDisplayName() } {
+        let s = unsafe { disp.to_string() }.unwrap_or_default();
+        unsafe { CoTaskMemFree(Some(disp.0 as *const _)) };
+        let formatted = format_session_name(&s);
+        if !formatted.is_empty() {
+            return formatted;
+        }
+    }
+    format!("App {}", pid)
+}
+
+pub fn list_audio_sessions() -> Vec<AudioAppSession> {
+    let _com = ComGuard::init();
+    let Some(session_enum) = (unsafe { default_session_enumerator() }) else {
+        return Vec::new();
+    };
+    let count = unsafe { session_enum.GetCount() }.unwrap_or(0);
+    let mut by_pid: HashMap<u32, AudioAppSession> = HashMap::new();
+    for i in 0..count {
+        let Ok(ctrl) = (unsafe { session_enum.GetSession(i) }) else {
+            continue;
+        };
+        let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+            continue;
+        };
+        if unsafe { ctrl2.IsSystemSoundsSession() } == S_OK {
+            continue;
+        }
+        let pid = unsafe { ctrl2.GetProcessId() }.unwrap_or(0);
+        if pid == 0 {
+            continue;
+        }
+        let Ok(vol_iface) = ctrl.cast::<ISimpleAudioVolume>() else {
+            continue;
+        };
+        let raw_vol = unsafe { vol_iface.GetMasterVolume() }.unwrap_or(1.0);
+        let volume = (raw_vol.clamp(0.0, 1.0) * 100.0).round() as u8;
+        let muted = unsafe { vol_iface.GetMute() }
+            .map(|b| b.as_bool())
+            .unwrap_or(false);
+        let active = unsafe { ctrl.GetState() }.unwrap_or(AudioSessionStateInactive)
+            == AudioSessionStateActive;
+
+        if let Some(existing) = by_pid.get_mut(&pid) {
+            existing.volume = existing.volume.max(volume);
+            if active && !existing.active {
+                existing.muted = muted;
+            } else if active == existing.active {
+                existing.muted &= muted;
+            }
+            existing.active |= active;
+        } else {
+            let name = unsafe { resolve_session_app_name(pid, &ctrl) };
+            by_pid.insert(
+                pid,
+                AudioAppSession {
+                    pid,
+                    name,
+                    volume,
+                    muted,
+                    active,
+                },
+            );
+        }
+    }
+    let mut out: Vec<AudioAppSession> = by_pid.into_values().collect();
+    out.sort_by(|a, b| {
+        b.active
+            .cmp(&a.active)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.pid.cmp(&b.pid))
+    });
+    out
+}
+
+pub fn set_audio_session_volume(pid: u32, volume: Option<u8>, muted: Option<bool>) -> bool {
+    if pid == 0 || (volume.is_none() && muted.is_none()) {
+        return false;
+    }
+    let _com = ComGuard::init();
+    let Some(session_enum) = (unsafe { default_session_enumerator() }) else {
+        return false;
+    };
+    let count = unsafe { session_enum.GetCount() }.unwrap_or(0);
+    let mut updated = false;
+    for i in 0..count {
+        let Ok(ctrl) = (unsafe { session_enum.GetSession(i) }) else {
+            continue;
+        };
+        let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+            continue;
+        };
+        let sess_pid = unsafe { ctrl2.GetProcessId() }.unwrap_or(0);
+        if sess_pid != pid {
+            continue;
+        }
+        let Ok(vol_iface) = ctrl.cast::<ISimpleAudioVolume>() else {
+            continue;
+        };
+        if let Some(v) = volume {
+            let scalar = v.clamp(0, 100) as f32 / 100.0;
+            if unsafe { vol_iface.SetMasterVolume(scalar, std::ptr::null()) }.is_ok() {
+                updated = true;
+            }
+        }
+        if let Some(m) = muted {
+            if unsafe { vol_iface.SetMute(m, std::ptr::null()) }.is_ok() {
+                updated = true;
+            }
+        }
+    }
+    updated
 }
 
 #[cfg(test)]

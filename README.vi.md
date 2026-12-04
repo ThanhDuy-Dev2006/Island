@@ -6,7 +6,7 @@
 
 **Hệ sinh thái Dynamic Island & Desktop Shell bản địa cho Windows 10 / 11**
 
-[![Phiên bản](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-1.2.1-0a84ff?style=for-the-badge)](https://github.com/ThanhDuy-Dev2006/Island/releases)
+[![Phiên bản](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-1.3.0-0a84ff?style=for-the-badge)](https://github.com/ThanhDuy-Dev2006/Island/releases)
 [![Nền tảng](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4?style=for-the-badge&logo=windows)](https://github.com/ThanhDuy-Dev2006/Island)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-ffc131?style=for-the-badge&logo=tauri&logoColor=111)](https://v2.tauri.app/)
 [![Nhân Rust](https://img.shields.io/badge/Rust-Win32%20%2F%20COM%20%2F%20WASAPI-dea584?style=for-the-badge&logo=rust&logoColor=111)](https://www.rust-lang.org/)
@@ -34,21 +34,21 @@
 
 ## Tải về nhanh
 
-Bạn muốn dùng ngay **Island v1.2.1** trên **Windows 10 / 11 (x64)** mà không cần tự biên dịch mã nguồn? Chọn trực tiếp một trong hai bản phát hành chính thức dưới đây:
+Bạn muốn dùng ngay **Island v1.3.0** trên **Windows 10 / 11 (x64)** mà không cần tự biên dịch mã nguồn? Chọn trực tiếp một trong hai bản phát hành chính thức dưới đây:
 
 | Gói phát hành | Liên kết tải trực tiếp | Phù hợp với |
 | :--- | :--- | :--- |
-| **Bộ cài đặt Windows x64 (Khuyên dùng)** | [**Island_1.2.1_x64-setup.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/Island_1.2.1_x64-setup.exe) | Trình cài đặt NSIS có lối tắt Start Menu, gỡ cài đặt sạch & tùy chọn tự khởi động cùng Windows |
-| **Bản chạy ngay Portable (Không cần cài)** | [**island.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/island.exe) | Mở và dùng tức thì ở mọi thư mục (tự lưu cấu hình ngay cạnh tệp hoặc trong `%APPDATA%\Island`) |
+| **Bộ cài đặt Windows x64 (Khuyên dùng)** | [**Island_1.3.0_x64-setup.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/download/v1.3.0/Island_1.3.0_x64-setup.exe) | Trình cài đặt NSIS có lối tắt Start Menu, gỡ cài đặt sạch & tùy chọn tự khởi động cùng Windows |
+| **Bản chạy ngay Portable (Không cần cài)** | [**island.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/download/v1.3.0/island.exe) | Mở và dùng tức thì ở mọi thư mục (tự lưu cấu hình ngay cạnh tệp hoặc trong `%APPDATA%\Island`) |
 
-- Xem ghi chú phát hành & mã kiểm tra SHA-256: [GitHub Releases (`v1.2.1`)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.2.1)
+- Xem ghi chú phát hành & mã kiểm tra SHA-256: [GitHub Releases (`v1.3.0`)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.3.0)
 
 > [!TIP]
-> **Có gì mới ở v1.2.1:**
-> - **100% Icon SVG đơn sắc & Vi tương tác mượt mà:** Loại bỏ hoàn toàn 802 biểu tượng emoji cũ trên mọi cửa sổ, đồng bộ bộ icon SVG sắc nét cùng công tắc co giãn, thanh chọn trượt, toast xếp tầng và chỉ báo AI đang suy luận.
-> - **Tối ưu RAM WebView2 & Nhân Rust:** Giảm ~35.6% Private RAM WebView2 (~73.7% WorkingSet tiến trình Renderer) nhờ `SetMemoryUsageTargetLevel(LOW)`, gom renderer, tự giải phóng overlay ẩn sau 45 giây, LRU cache icon và dọn sạch về 0 cảnh báo Rust.
-> - **Thiết kế lại Quick Panel & Desktop Widgets:** Quick Panel Bento 3 tầng (`408×676`), 3 phong cách Widget (`Original` / `Crystal` / `Obsidian`), 3 cỡ `S`/`M`/`L`, hộp chỉnh sửa từng widget, ẩn nút sửa/xóa khi không rê chuột và thu nhỏ Dynamic Island xuống tới `55%`.
-> - **Sửa Autostart Windows & Google Tasks OAuth:** Chuẩn hóa đường dẫn Registry `\\?\` + kiểm tra `StartupApproved`, nhận khóa OAuth đa nguồn và làm gọn giao diện Google Tasks trong Cài đặt.
+> **Có gì mới ở v1.3.0:**
+> - **Tinh chỉnh chuyển động Dynamic Island & Trình phát nhạc kính mờ:** Tích hợp đường cong lò xo chuyển trạng thái (`#459`) kèm hiệu ứng `.u459-pop` và lớp phủ ánh kính mờ + nổi khối bìa nhạc khi đang phát (`#474`), tự động tắt khi bật chế độ giảm hiệu ứng.
+> - **Tạm dừng đồng bộ khi toàn màn hình:** Tự động ngưng gọi SMTC, khung hình sóng nhạc RAF và vòng lặp trạng thái rảnh khi người dùng chơi game hoặc xem phim toàn màn hình, tự đồng bộ lại tức thì khi thoát.
+> - **Sao lưu & Khôi phục cấu hình 1 tệp JSON:** Xuất và nhập lại toàn bộ cài đặt, Desktop Widgets, ghim ứng dụng, bố cục Quick Panel, việc cần làm, uống nước & Pomodoro trong **Cài đặt → Hệ thống & Trang** (tuyệt đối loại trừ token Google OAuth riêng tư).
+> - **Kế thừa trọn vẹn nền tảng v1.2.1:** Giao diện 100% SVG đơn sắc, tối ưu RAM WebView2, Quick Panel Bento 3 tầng và Desktop Widgets đa phong cách.
 
 > [!NOTE]
 > Bản dựng mã nguồn mở chưa ký chứng chỉ số Authenticode. Nếu Windows SmartScreen hiện cảnh báo ở lần mở đầu tiên, hãy chọn **More info → Run anyway**.
@@ -177,7 +177,7 @@ npm run tauri build
 
 Sản phẩm sau khi build:
 - Tệp thực thi độc lập: `src-tauri/target/release/island.exe`
-- Bộ cài đặt Windows x64: `src-tauri/target/release/bundle/nsis/Island_1.2.1_x64-setup.exe`
+- Bộ cài đặt Windows x64: `src-tauri/target/release/bundle/nsis/Island_1.3.0_x64-setup.exe`
 
 > [!TIP]
 > Bạn có thể kiểm tra phiên bản phát hành mới trực tiếp trong **Cài đặt → Giới thiệu** hoặc tải bản cài sẵn tại mục [GitHub Releases](https://github.com/ThanhDuy-Dev2006/Island/releases) khi có bản phát hành.
@@ -214,7 +214,7 @@ Kho mã nguồn công khai **không đính kèm khóa OAuth bí mật**. Bạn c
 
 ```text
 Island/
-├── package.json                  # Cấu hình CLI Tauri v2 (v1.2.1, không bundler)
+├── package.json                  # Cấu hình CLI Tauri v2 (v1.3.0, không bundler)
 ├── README.md                     # Tài liệu (Tiếng Anh)
 ├── README.vi.md                  # Tài liệu (Tiếng Việt)
 ├── src/                          # Giao diện WebView2 (HTML / CSS / JS thuần)
