@@ -34,10 +34,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, FindWindowW, FlashWindow, GetAncestor, GetClassNameW,
     GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowPlacement, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
-    PostMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, EVENT_OBJECT_LOCATIONCHANGE,
-    EVENT_OBJECT_SHOW, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, HWND_TOP, SWP_NOACTIVATE, SWP_NOSIZE,
-    SWP_NOZORDER, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WINDOWPLACEMENT,
-    WINEVENT_OUTOFCONTEXT, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    PostMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, ShowWindowAsync,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, HWND_TOP,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE,
+    SW_RESTORE, SW_SHOW, WINDOWPLACEMENT, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WS_EX_APPWINDOW,
+    WS_EX_TOOLWINDOW,
 };
 use winreg::enums::*;
 use winreg::RegKey;
@@ -644,7 +645,7 @@ pub fn app_menu_profile_for_path(path: &str) -> Vec<AppMenuGroup> {
             window_menu_group(),
         ],
         "code.exe" | "cursor.exe" | "windsurf.exe" | "code - insiders.exe" | "vscodium.exe"
-        | "antigravity.exe" | "zed.exe" => vec![
+        | "zed.exe" => vec![
             m_group(
                 "Tệp",
                 vec![
@@ -1096,10 +1097,10 @@ fn unpark_entry(p: &ParkedWin) {
             p.top,
             (p.right - p.left).max(200),
             (p.bottom - p.top).max(120),
-            SWP_NOACTIVATE | SWP_NOZORDER,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS,
         );
         if p.maximized {
-            let _ = ShowWindow(w, SW_MAXIMIZE);
+            let _ = ShowWindowAsync(w, SW_MAXIMIZE);
         }
     }
 }
@@ -1223,10 +1224,10 @@ fn restore_tb(h: HWND, pos: Option<(i32, i32)>) {
                 y,
                 0,
                 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
             );
         }
-        let _ = ShowWindow(h, SW_SHOW);
+        let _ = ShowWindowAsync(h, SW_SHOW);
     }
 }
 
