@@ -6,8 +6,11 @@
   <title>Island Desktop Widgets &amp; Scene</title>
   <link rel="stylesheet" href="theme-tokens.css" />
   <link rel="stylesheet" href="widgets.css" />
+  <link rel="stylesheet" href="widget-collections.css" />
+  <link rel="stylesheet" href="widget-bulk.css" />
+<link rel="stylesheet" href="unified-ui.css" />
 </head>
-<body>
+<body data-ui="widgets">
   <!-- DESKTOP WIDGETS CANVAS (?view=widgets) -->
   <div class="dw-stage" id="widgetsStage" hidden>
     <div id="widgetsCanvas"></div>
@@ -35,22 +38,67 @@
           </svg>
         </button>
       </div>
-      <div class="dwg-sub">Kéo thẻ để sắp xếp theo lưới 16px. Bấm nút sửa hoặc xóa trực tiếp trên từng widget.</div>
+      <div class="dwg-view-tabs" id="dwgViewTabs" role="tablist" aria-label="Chế độ xem Widgets">
+        <button type="button" class="dwg-vtab on" data-gview="library" role="tab" aria-selected="true">Thư viện</button>
+        <button type="button" class="dwg-vtab" data-gview="themes" role="tab" aria-selected="false">Chủ đề</button>
+        <button type="button" class="dwg-vtab" data-gview="active" role="tab" aria-selected="false">Đang ghim <b class="dwg-count-pill tabular" id="dwgActiveCount">0</b></button>
+      </div>
 
       <div class="dwg-scroll">
-        <div class="dwg-sec" id="dwgActiveSection">
-          <div class="dwg-sec-hdr">
-            <span class="dwg-sec-title">Đang ghim <b class="dwg-count-pill tabular" id="dwgActiveCount">0</b></span>
-            <button type="button" class="dwg-clear-btn" id="btnClearAllWidgets" hidden>Xóa tất cả</button>
+        <div class="dwg-sec" id="dwgLibrarySection">
+          <div class="dwg-search-wrap">
+            <svg class="dw-svg-sm dwg-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="widgetSearchInput" class="dwg-search-input" placeholder="Tìm widget hoặc chủ đề..." autocomplete="off" aria-label="Tìm widget hoặc chủ đề" />
           </div>
-          <div class="dwg-active-list" id="widgetActiveList"></div>
-        </div>
-
-        <div class="dwg-sec">
-          <div class="dwg-sec-hdr">
-            <span class="dwg-sec-title">Thêm Widget mới (10 loại)</span>
+          <div class="dwg-cats" id="widgetCatTabs" role="tablist" aria-label="Nhóm widget">
+            <button type="button" class="dwg-cat on" data-cat="all">Tất cả</button>
+            <button type="button" class="dwg-cat" data-cat="misty">Misty Forest</button>
+            <button type="button" class="dwg-cat" data-cat="mond">Mond</button>
+            <button type="button" class="dwg-cat" data-cat="robot">Robot</button>
+            <button type="button" class="dwg-cat" data-cat="clock">Đồng hồ</button>
+            <button type="button" class="dwg-cat" data-cat="system">Hệ thống</button>
+            <button type="button" class="dwg-cat" data-cat="utility">Tiện ích</button>
           </div>
           <div class="dwg-list" id="widgetGalleryList"></div>
+        </div>
+
+        <div class="dwg-sec" id="dwgPresetSection" hidden>
+          <div class="dwg-sec-hdr">
+            <span class="dwg-sec-title">Chủ đề Desktop &amp; Hình nền</span>
+          </div>
+          <div class="dwg-sub dwg-preset-hint">Chọn Ảnh tĩnh hoặc Video của tôi cho từng chủ đề; mỗi chủ đề nhớ video riêng.</div>
+          <div class="dwg-theme-controls" id="dwgThemeControls">
+            <div class="dwg-mon-picker" id="themeMonitorPicker" role="group" aria-label="Chọn màn hình áp dụng"></div>
+            <div class="dwg-theme-row">
+              <div class="dwg-bgmode-seg" id="themeBgModeSeg" role="group" aria-label="Chế độ nền">
+                <button type="button" class="dwg-bgmode-btn" data-bgmode="static">Ảnh tĩnh</button>
+                <button type="button" class="dwg-bgmode-btn on" data-bgmode="video">Video của tôi</button>
+              </div>
+              <div class="dwg-bgmode-seg" id="themeFitModeSeg" role="group" aria-label="Tỷ lệ căn ảnh nền">
+                <button type="button" class="dwg-bgmode-btn on" data-fitmode="fill">Phủ kín</button>
+                <button type="button" class="dwg-bgmode-btn" data-fitmode="fit">Vừa khung</button>
+              </div>
+            </div>
+            <div class="dwg-theme-row">
+              <button type="button" class="dwg-ctrl-btn" id="btnToggleLayoutLock" aria-pressed="false">Khóa bố cục</button>
+              <button type="button" class="dwg-ctrl-btn" id="btnThemeUndo" disabled>Hoàn tác</button>
+            </div>
+            <label class="dwg-sub"><input type="checkbox" id="themePauseOnBattery" checked /> Tạm dừng video khi dùng pin</label>
+            <div class="dwg-theme-status" id="dwgThemeStatus"></div>
+          </div>
+          <div class="dwg-presets" id="widgetPresetList"></div>
+        </div>
+
+        <div class="dwg-sec" id="dwgActiveSection" hidden>
+          <div class="dwg-sec-hdr">
+            <span class="dwg-sec-title">Quản lý widget &amp; màn hình</span>
+            <button type="button" class="dwg-clear-btn" id="btnClearAllWidgets" hidden>Xóa tất cả</button>
+          </div>
+          <div class="dwg-sub">Bấm Sửa để đổi nội dung. Chọn Sắp xếp để kéo widget đến vị trí mong muốn.</div>
+          <button type="button" class="dwg-arrange-btn" id="btnArrangeWidgets">Sắp xếp widget trên Desktop</button>
+          <div class="dwg-active-list" id="widgetActiveList"></div>
         </div>
       </div>
     </aside>
@@ -73,6 +121,7 @@
           </svg>
         </button>
       </div>
+      <div class="dwe-move-hint">Kéo tay nắm trên widget để đổi vị trí. Giữ Shift khi thả để đặt tự do.</div>
       <div class="dwe-body" id="wEdBody"></div>
       <div class="dwe-foot">
         <button type="button" class="dwe-btn danger" id="btnEdDelete">
@@ -84,6 +133,11 @@
         <button type="button" class="dwe-btn primary" id="btnEdDone">Xong</button>
       </div>
     </section>
+
+    <aside id="widgetArrangeBar" class="dw-arrange-bar glass-surface" hidden aria-label="Sắp xếp widget">
+      <div><strong>Sắp xếp widget</strong><span>Kéo tay nắm · Giữ Shift để đặt tự do</span></div>
+      <button type="button" class="dwe-btn primary" id="btnFinishArrange">Xong</button>
+    </aside>
 
     <!-- Thông báo hoàn tác xóa -->
     <div class="dw-toast glass-surface anim-pop" id="widgetToast" hidden role="status" aria-live="polite">
@@ -111,6 +165,9 @@
     <div class="sc-cards" id="sceneCards"></div>
   </aside>
 
+  <script src="widget-collections.js"></script>
   <script src="widgets.js"></script>
+  <script src="widget-bulk.js"></script>
+<script src="ui-preferences.js"></script>
 </body>
 </html>
