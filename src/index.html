@@ -8,12 +8,17 @@
   <link rel="alternate icon" href="icon.png" />
   <link rel="stylesheet" href="theme-tokens.css" />
   <link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="unified-ui.css" />
 </head>
-<body>
+<body data-ui="island">
   <div class="mn-holder" id="mnHolder">
     <div class="mn" id="mn" data-s="both" data-pet="island" data-mood="idle" role="region" aria-label="Island">
+      <svg class="mn-shell-svg" id="mnShellSvg" aria-hidden="true" focusable="false">
+        <path class="mn-shell-fill" id="mnShellFill" fill="#000000" />
+        <path class="mn-shell-rim" id="mnShellRim" fill="none" stroke="rgba(196, 181, 253, 0.45)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
 
-      <!-- 1. CHẾ ĐỘ THÚ CƯNG TOÀN PHẦN (155x32) -->
+      <!-- 1. CHẾ ĐỘ THÚ CƯNG TOÀN PHẦN (166x34) -->
       <div class="ly l-pet" id="layerPet">
         <div class="ambient"></div>
         <div class="pet-deco" id="petDecoFull">
@@ -65,7 +70,7 @@
         </div>
         <span class="a pet-emote" id="petEmoteFull"></span>
         <span class="a pet-bubble full" id="petBubbleFull"></span>
-        <span class="a bars c" id="petMiniBars" style="right:8px;top:16px;transform:translateY(-50%) scale(0.78);opacity:0">
+        <span class="a bars c" id="petMiniBars" style="right:10px;top:17px;transform:translateY(-50%) scale(0.78);opacity:0">
           <i></i><i></i><i></i>
         </span>
         <div class="a pet-live-act" id="petLiveActivityBadge" style="display:none" title="Hoạt động đang chạy · Bấm để mở nhanh">
@@ -74,12 +79,12 @@
         </div>
       </div>
 
-      <!-- 2. CHẾ ĐỘ THU GỌN: ĐỒNG HỒ + PET + SÓNG NHẠC (176x32) -->
+      <!-- 2. CHẾ ĐỘ THU GỌN: ĐỒNG HỒ + PET + SÓNG NHẠC (188x34) -->
       <div class="ly l-both" id="layerBoth">
         <div class="ambient both-ambient"></div>
-        <span class="a ring c" id="bothRing" style="left:19px;top:16px;--p:85%" title="Mức pin"></span>
+        <span class="a ring c" id="bothRing" style="left:23px;top:17px;--p:85%" title="Mức pin"></span>
 
-        <div class="a mini-pet c" id="miniPetWidget" style="left:52px;top:16px" title="Thú cưng Island">
+        <div class="a mini-pet c" id="miniPetWidget" style="left:56px;top:17px" title="Thú cưng Island">
           <span class="mp-crown"></span>
           <span class="mp-ear left"></span>
           <span class="mp-ear right"></span>
@@ -120,17 +125,17 @@
           <span class="pet-bubble mini" id="petBubbleMini"></span>
         </div>
 
-        <span class="a b c js-time tabular" style="left:102px;top:16px;font-size:14.5px">00:07</span>
-        <span class="a bars c" id="bothBars" style="left:154px;top:16px">
+        <span class="a b c js-time tabular" style="left:108px;top:17px;font-size:14.5px">00:07</span>
+        <span class="a bars c" id="bothBars" style="left:161px;top:17px">
           <i></i><i></i><i></i><i></i><i></i>
         </span>
       </div>
 
-      <!-- 3. CHẾ ĐỘ THU GỌN CỔ ĐIỂN: CHỈ ĐỒNG HỒ & SÓNG NHẠC (150x30) -->
+      <!-- 3. CHẾ ĐỘ THU GỌN CỔ ĐIỂN: CHỈ ĐỒNG HỒ & SÓNG NHẠC (160x32) -->
       <div class="ly l-idle" id="layerIdle">
-        <span class="a ring c" id="idleRing" style="left:20px;top:15px;--p:85%"></span>
-        <span class="a b c js-time tabular" style="left:75px;top:15px;font-size:14.5px">18:55</span>
-        <span class="a bars c" id="idleBars" style="left:131px;top:15px">
+        <span class="a ring c" id="idleRing" style="left:24px;top:16px;--p:85%"></span>
+        <span class="a b c js-time tabular" style="left:80px;top:16px;font-size:14.5px">18:55</span>
+        <span class="a bars c" id="idleBars" style="left:136px;top:16px">
           <i></i><i></i><i></i><i></i><i></i>
         </span>
       </div>
@@ -224,6 +229,9 @@
             <span class="hp-heart" id="hdrPetHeart" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6.8 5.5 5.5 0 0 1 21.5 12c-2.5 4.5-9.5 9-9.5 9z"/></svg></span>
             <span class="hdr-pet-bubble" id="hdrPetBubble"></span>
           </div>
+          <button class="hdr-btn hdr-music-launch" id="btnHdrMusic" title="Mở Island Music" aria-label="Mở Island Music">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13M9 8l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span>
+          </button>
           <button class="hdr-btn" id="btnHdrQuickSearch" title="Tìm kiếm nhanh &amp; Clipboard (Quick Search)">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
           </button>
@@ -304,7 +312,8 @@
           <svg class="ctl" viewBox="0 0 24 24"><path d="m13 6 8 6-8 6zM3 6l8 6-8 6z"/></svg>
         </button>
 
-        <span class="a vc dim source-badge-pill" id="musicSourceBadge" style="right:22px;top:101px;font-size:10px">Hệ thống</span>
+        <button type="button" class="a vc dim source-badge-pill" id="musicSourceBadge" title="Bấm chuyển nguồn: Nhạc Island / Ứng dụng khác" style="right:22px;top:101px;font-size:10px;cursor:pointer">Hệ thống</button>
+        <button type="button" class="a vc source-badge-pill" id="btnOpenMusicLibrary" style="left:94px;top:101px;font-size:10px;cursor:pointer" title="Tìm và phát nhạc trong Island">Thư viện</button>
       </div>
 
       <!-- 5. TRANG 1B: LỜI BÀI HÁT ĐỒNG BỘ TÁCH ĐÔI (520x140 - TỶ LỆ VÀNG 34% / 66%) -->
@@ -529,7 +538,7 @@
 
         <!-- Thanh thao tác nhanh trên Khay tệp (Gửi ĐT QR, ZIP, Nén/Đổi đuôi ảnh) -->
         <div class="a sh-quick-bar" id="shelfQuickBar" style="display:none">
-          <button type="button" class="sh-qbtn primary" id="btnShelfSendPhone" title="Tạo mã QR tải tệp qua Wi-Fi về điện thoại"><svg class="isl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="currentColor" fill-opacity="0.14"/><path d="M10 18.5h4"/></svg> Gửi ĐT</button>
+          <button type="button" class="sh-qbtn primary" id="btnShelfSendPhone" title="Tạo mã QR tải tệp qua HTTP nội bộ trên Wi-Fi/LAN (không mã hóa)"><svg class="isl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="currentColor" fill-opacity="0.14"/><path d="M10 18.5h4"/></svg> Gửi ĐT</button>
           <button type="button" class="sh-qbtn" id="btnShelfZip" title="Nén các tệp trong khay thành file ZIP ngay cạnh tệp gốc"><svg class="isl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8" fill="currentColor" fill-opacity="0.14"/><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M10 12h4"/></svg> ZIP</button>
           <button type="button" class="sh-qbtn" id="btnShelfImgHalf" title="Thu nhỏ ảnh trong khay còn 50%"><svg class="isl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" fill-opacity="0.14"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L6 20"/></svg> 50%</button>
           <button type="button" class="sh-qbtn" id="btnShelfImgJpg" title="Chuyển ảnh sang JPG">JPG</button>
@@ -569,6 +578,7 @@
           <div class="sh-qr-info">
             <div class="sh-qr-title" id="shelfQrTitle">Gửi tệp qua Wi-Fi</div>
             <div class="sh-qr-sub" id="shelfQrSub">Quét QR bằng camera điện thoại (cùng Wi-Fi)</div>
+            <div class="sh-qr-warn" id="shelfQrWarn" style="display:none" title="Truyền qua HTTP không mã hóa trên Wi-Fi/LAN cục bộ; token URL ngẫu nhiên chỉ chống đoán, không mã hóa đường truyền.">HTTP không mã hóa trên Wi-Fi/LAN (token URL chỉ chống đoán).</div>
             <div class="sh-qr-prog-wrap" id="shelfQrProgWrap" style="display:none">
               <div class="sh-qr-prog-track"><i id="shelfQrProgFill" style="width:0%"></i></div>
               <span class="sh-qr-prog-txt" id="shelfQrProgTxt">Đang chờ điện thoại tải...</span>
@@ -929,7 +939,7 @@
             <button class="toggle-pill on" id="btnToggleSounds">BẬT</button>
           </div>
           <div class="set-row" style="border-bottom:none;padding-top:4px">
-            <span class="dim" style="font-size:10.5px">Island 1.2.1 · Bảng điều khiển nhanh</span>
+            <span class="dim" style="font-size:10.5px">Island 1.3.1 · Bảng điều khiển nhanh</span>
             <button class="quit-btn" id="btnQuitIsland">Thoát Island</button>
           </div>
         </div>
@@ -967,5 +977,6 @@
   </div>
 
   <script src="main.js"></script>
+<script src="ui-preferences.js"></script>
 </body>
 </html>
