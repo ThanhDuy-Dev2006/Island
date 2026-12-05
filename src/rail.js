@@ -38,12 +38,63 @@ let mouseInside = false;
 let openDropKind = "";
 let fgAppMenu = null;
 let rectsRaf = null;
+let fullscreenHidden = false;
+let railClockTimer = null;
+let railMenuTimer = null;
+let railBootDone = false;
+let lastBattSig = "";
+const animatedHideTimers = new WeakMap();
+
+function isReducedMotionPreferred() {
+  return Boolean(
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ||
+    document.documentElement.classList.contains("reduce-fx")
+  );
+}
+
+function setAnimatedHidden(el, hide, onHidden = null) {
+  if (!el) return;
+  const prevTimer = animatedHideTimers.get(el);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    animatedHideTimers.delete(el);
+  }
+  if (hide) {
+    if (el.hidden && !el.hasAttribute("data-closing")) {
+      onHidden?.();
+      return;
+    }
+    const closeMs = isReducedMotionPreferred() ? 0 : 240;
+    if (closeMs <= 0) {
+      el.removeAttribute("data-closing");
+      el.hidden = true;
+      scheduleSyncRects();
+      onHidden?.();
+      return;
+    }
+    el.setAttribute("data-closing", "");
+    const tid = setTimeout(() => {
+      animatedHideTimers.delete(el);
+      if (el.hasAttribute("data-closing")) {
+        el.removeAttribute("data-closing");
+        el.hidden = true;
+      }
+      scheduleSyncRects();
+      onHidden?.();
+    }, closeMs);
+    animatedHideTimers.set(el, tid);
+  } else {
+    el.removeAttribute("data-closing");
+    el.hidden = false;
+  }
+}
 
 function applyThemeAndPrefs() {
   const prefDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const mode = railSettings.colorMode === "auto" ? (prefDark ? "dark" : "light") : (railSettings.colorMode || "dark");
   document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.accent = railSettings.accentColor || "auto";
+  document.documentElement.classList.toggle("reduce-fx", !!railSettings.reduceEffects);
 
   railBar?.classList.toggle("full-strip", railSettings.enableIsland === false);
   const menusEl = document.getElementById("railAppMenus");
@@ -58,14 +109,37 @@ function applyThemeAndPrefs() {
   updateVisibility();
 }
 
+function isRailPaused() {
+  return document.hidden || fullscreenHidden || Boolean(railBar?.classList.contains("auto-hidden"));
+}
+
+function syncRailTimers(skipInitialRefresh = false) {
+  if (!railBootDone) return;
+  if (isRailPaused()) {
+    if (railClockTimer) {
+      clearInterval(railClockTimer);
+      railClockTimer = null;
+    }
+    if (railMenuTimer) {
+      clearInterval(railMenuTimer);
+      railMenuTimer = null;
+    }
+    return;
+  }
+  const resuming = !railClockTimer && !railMenuTimer;
+  if (resuming && !skipInitialRefresh) {
+    updateClock();
+    refreshForegroundMenu();
+  }
+  if (!railClockTimer) railClockTimer = setInterval(updateClock, 10000);
+  if (!railMenuTimer) railMenuTimer = setInterval(refreshForegroundMenu, 800);
+}
+
 function updateVisibility() {
   const beh = railSettings.railBehavior || "overlay";
   const show = beh !== "smart" || edgeVisible || mouseInside || !railDrop.hidden;
-  const wasHidden = railBar?.classList.contains("auto-hidden");
   railBar?.classList.toggle("auto-hidden", !show);
-  if (wasHidden && show) {
-    refreshForegroundMenu();
-  }
+  syncRailTimers();
   scheduleSyncRects();
 }
 
@@ -162,7 +236,7 @@ async function refreshForegroundMenu() {
 
 function positionDropUnder(anchorEl, alignRight = false) {
   const r = anchorEl.getBoundingClientRect();
-  railDrop.hidden = false;
+  setAnimatedHidden(railDrop, false);
   const dr = railDrop.getBoundingClientRect();
   const left = alignRight
     ? Math.max(8, Math.min(window.innerWidth - dr.width - 8, r.right - dr.width))
@@ -173,10 +247,9 @@ function positionDropUnder(anchorEl, alignRight = false) {
 }
 
 function closeDrop() {
-  if (!railDrop.hidden) {
-    railDrop.hidden = true;
+  if (!railDrop.hidden && !railDrop.hasAttribute("data-closing")) {
     openDropKind = "";
-    scheduleSyncRects();
+    setAnimatedHidden(railDrop, true, () => updateVisibility());
   }
 }
 
@@ -307,12 +380,24 @@ listen("island-rail-edge", (e) => {
 listen("island-hw", (e) => {
   const hw = e?.payload;
   if (!hw) return;
+  const nextFs = Boolean(hw.fullscreen_hidden);
+  if (nextFs !== fullscreenHidden) {
+    fullscreenHidden = nextFs;
+    syncRailTimers();
+  }
+  if (document.hidden || fullscreenHidden) return;
   const wifiTxt = document.getElementById("railWifiTxt");
-  if (wifiTxt) wifiTxt.textContent = hw.wifi_ssid || (hw.wifi_bars > 0 ? "Wi-Fi" : "Offline");
+  const nextWifi = hw.wifi_ssid || (hw.wifi_bars > 0 ? "Wi-Fi" : "Offline");
+  if (wifiTxt && wifiTxt.textContent !== nextWifi) wifiTxt.textContent = nextWifi;
   const battEl = document.getElementById("railBattery");
   if (battEl && typeof hw.battery_pct === "number") {
     const pct = hw.battery_pct <= 100 ? hw.battery_pct : 100;
-    battEl.innerHTML = `${railIcon(hw.is_charging ? "battery_charging" : "battery")}<span>${pct}%</span>`;
+    const charging = hw.is_charging ? 1 : 0;
+    const battSig = `${pct}|${charging}`;
+    if (battSig !== lastBattSig) {
+      lastBattSig = battSig;
+      battEl.innerHTML = `${railIcon(hw.is_charging ? "battery_charging" : "battery")}<span>${pct}%</span>`;
+    }
   }
 }).catch(() => {});
 
@@ -323,6 +408,18 @@ listen("island-settings", (e) => {
   }
 }).catch(() => {});
 
+listen("island-file-changed", async (e) => {
+  if (e?.payload?.filename !== "settings.txt") return;
+  try {
+    const raw = await invoke("load_data_file", { filename: "settings.txt" });
+    if (raw) {
+      Object.assign(railSettings, JSON.parse(raw));
+      applyThemeAndPrefs();
+    }
+  } catch (_) {}
+}).catch(() => {});
+
+document.addEventListener("visibilitychange", () => syncRailTimers());
 new ResizeObserver(scheduleSyncRects).observe(railBar);
 window.addEventListener("resize", scheduleSyncRects);
 
@@ -334,9 +431,6 @@ window.addEventListener("resize", scheduleSyncRects);
   applyThemeAndPrefs();
   updateClock();
   refreshForegroundMenu();
-  setInterval(updateClock, 10000);
-  setInterval(() => {
-    if (railBar?.classList.contains("auto-hidden")) return;
-    refreshForegroundMenu();
-  }, 800);
+  railBootDone = true;
+  syncRailTimers(true);
 })();
