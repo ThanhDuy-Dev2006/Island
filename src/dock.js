@@ -27,6 +27,12 @@ function dockIcon(name, cls = "dk-svg") {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
+function sanitizeImageDataUrl(val, maxLen = 2 * 1024 * 1024) {
+  const s = typeof val === "string" ? val.trim() : "";
+  if (!s || s.length > maxLen) return "";
+  return /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : "";
+}
+
 let dockSettings = {
   colorMode: "dark",
   accentColor: "auto",
@@ -52,14 +58,82 @@ let rectsRaf = null;
 let previewWin = null;
 let lastDockSig = "";
 const ICON_CACHE_MAX = 200;
+let fullscreenHidden = false;
+let dockWinTimer = null;
+let dockTrashTimer = null;
+let dockBootDone = false;
+let dockLeaveTimer = null;
+let cachedDockBase = null;
+const animatedHideTimers = new WeakMap();
+
+function isReducedMotionPreferred() {
+  return Boolean(
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ||
+    document.documentElement.classList.contains("reduce-fx")
+  );
+}
+
+function setAnimatedHidden(el, hide, onHidden = null) {
+  if (!el) return;
+  const prevTimer = animatedHideTimers.get(el);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    animatedHideTimers.delete(el);
+  }
+  if (hide) {
+    if (el.hidden && !el.hasAttribute("data-closing")) {
+      onHidden?.();
+      return;
+    }
+    const closeMs = isReducedMotionPreferred() ? 0 : 240;
+    if (closeMs <= 0) {
+      el.removeAttribute("data-closing");
+      el.hidden = true;
+      scheduleSyncRects();
+      onHidden?.();
+      return;
+    }
+    el.setAttribute("data-closing", "");
+    const tid = setTimeout(() => {
+      animatedHideTimers.delete(el);
+      if (el.hasAttribute("data-closing")) {
+        el.removeAttribute("data-closing");
+        el.hidden = true;
+      }
+      scheduleSyncRects();
+      onHidden?.();
+    }, closeMs);
+    animatedHideTimers.set(el, tid);
+  } else {
+    el.removeAttribute("data-closing");
+    el.hidden = false;
+  }
+}
+
+function invalidateDockBaseCache() {
+  cachedDockBase = null;
+}
+
+function getDockBaseCache() {
+  if (cachedDockBase) return cachedDockBase;
+  if (!dockBar) return null;
+  const items = Array.from(dockBar.querySelectorAll(".dock-item"));
+  if (items.length === 0) return null;
+  const barLeft = dockBar.getBoundingClientRect().left;
+  const centers = items.map((el) => barLeft + el.offsetLeft + el.offsetWidth / 2);
+  cachedDockBase = { items, centers };
+  return cachedDockBase;
+}
 
 function applyThemeAndSizing() {
   const prefDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const mode = dockSettings.colorMode === "auto" ? (prefDark ? "dark" : "light") : (dockSettings.colorMode || "dark");
   document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.accent = dockSettings.accentColor || "auto";
+  document.documentElement.classList.toggle("reduce-fx", !!dockSettings.reduceEffects);
   const sz = Math.max(36, Math.min(72, Number(dockSettings.deckSize) || 48));
   document.documentElement.style.setProperty("--dock-icon", `${sz}px`);
+  invalidateDockBaseCache();
 
   const dlBtn = document.getElementById("btnDockDownloads");
   const trBtn = document.getElementById("btnDockTrash");
@@ -71,14 +145,37 @@ function applyThemeAndSizing() {
   updateDockVisibility();
 }
 
+function isDockPaused() {
+  return document.hidden || fullscreenHidden || Boolean(dockBar?.classList.contains("auto-hidden"));
+}
+
+function syncDockTimers(skipInitialRefresh = false) {
+  if (!dockBootDone) return;
+  if (isDockPaused()) {
+    if (dockWinTimer) {
+      clearInterval(dockWinTimer);
+      dockWinTimer = null;
+    }
+    if (dockTrashTimer) {
+      clearInterval(dockTrashTimer);
+      dockTrashTimer = null;
+    }
+    return;
+  }
+  const resuming = !dockWinTimer && !dockTrashTimer;
+  if (resuming && !skipInitialRefresh) {
+    refreshWindows();
+    refreshTrashStatus();
+  }
+  if (!dockWinTimer) dockWinTimer = setInterval(refreshWindows, 1500);
+  if (!dockTrashTimer) dockTrashTimer = setInterval(refreshTrashStatus, 6000);
+}
+
 function updateDockVisibility() {
   const behavior = dockSettings.deckBehavior || "overlay";
   const shouldShow = behavior !== "smart" || smartEdgeVisible || isMouseInsideBar || !downloadsPop.hidden || !ctxMenu.hidden;
-  const wasHidden = dockBar?.classList.contains("auto-hidden");
   dockBar?.classList.toggle("auto-hidden", !shouldShow);
-  if (wasHidden && shouldShow) {
-    refreshWindows();
-  }
+  syncDockTimers();
   scheduleSyncRects();
 }
 
@@ -232,7 +329,14 @@ function buildDockButton({ name, path, targetPath, win, wins, isPinned, pinIndex
   const iconSrc = path || targetPath;
   if (iconSrc) {
     getIcon(iconSrc).then((b64) => {
-      if (b64) box.innerHTML = `<img src="${b64}" alt="" />`;
+      const safeSrc = sanitizeImageDataUrl(b64);
+      if (safeSrc) {
+        box.textContent = "";
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = safeSrc;
+        box.appendChild(img);
+      }
     });
   }
 
@@ -282,8 +386,7 @@ function buildDockButton({ name, path, targetPath, win, wins, isPinned, pinIndex
     const targetWin = win || (wins && wins[0]);
     clearTimeout(hoverTimer);
     if (!targetWin) {
-      previewPop.hidden = true;
-      scheduleSyncRects();
+      setAnimatedHidden(previewPop, true);
       return;
     }
     hoverTimer = setTimeout(() => showWindowPreview(btn, targetWin), 260);
@@ -362,17 +465,23 @@ function buildDockButton({ name, path, targetPath, win, wins, isPinned, pinIndex
 
 async function showWindowPreview(anchorEl, w) {
   previewWin = w;
+  clearTimeout(dockLeaveTimer);
+  dockLeaveTimer = null;
   const r = anchorEl.getBoundingClientRect();
   previewPop.style.left = `${Math.max(12, Math.min(window.innerWidth - 260, r.left + r.width / 2 - 124))}px`;
-  previewPop.style.transform = "none";
   document.getElementById("dpTitle").textContent = w.title || w.app_name || "Cửa sổ";
   const thumbBox = document.getElementById("dpThumb");
   thumbBox.textContent = "Đang chụp...";
-  previewPop.hidden = false;
+  setAnimatedHidden(previewPop, false);
   scheduleSyncRects();
   const b64 = await invoke("capture_window_thumb", { hwnd: w.hwnd, maxW: 260 }).catch(() => null);
-  if (b64 && previewWin?.hwnd === w.hwnd) {
-    thumbBox.innerHTML = `<img src="${b64}" alt="" />`;
+  const safeSrc = sanitizeImageDataUrl(b64);
+  if (safeSrc && previewWin?.hwnd === w.hwnd) {
+    thumbBox.textContent = "";
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = safeSrc;
+    thumbBox.appendChild(img);
   } else if (previewWin?.hwnd === w.hwnd) {
     thumbBox.textContent = w.app_name || w.title || "Cửa sổ";
   }
@@ -381,21 +490,20 @@ async function showWindowPreview(anchorEl, w) {
 document.getElementById("dpThumb")?.addEventListener("click", async () => {
   if (!previewWin) return;
   await invoke("activate_window", { hwnd: previewWin.hwnd, toggleMinimize: false }).catch(() => {});
-  previewPop.hidden = true;
-  scheduleSyncRects();
+  setAnimatedHidden(previewPop, true);
 });
 document.getElementById("btnDpMin")?.addEventListener("click", async (e) => {
   e.stopPropagation();
   if (!previewWin) return;
   await invoke("minimize_window", { hwnd: previewWin.hwnd }).catch(() => {});
-  previewPop.hidden = true;
+  setAnimatedHidden(previewPop, true);
   setTimeout(refreshWindows, 140);
 });
 document.getElementById("btnDpClose")?.addEventListener("click", async (e) => {
   e.stopPropagation();
   if (!previewWin) return;
   await invoke("close_window", { hwnd: previewWin.hwnd }).catch(() => {});
-  previewPop.hidden = true;
+  setAnimatedHidden(previewPop, true);
   setTimeout(refreshWindows, 160);
 });
 
@@ -422,7 +530,7 @@ function showCtxMenu(x, y, items) {
     });
     ctxMenu.appendChild(b);
   });
-  ctxMenu.hidden = false;
+  setAnimatedHidden(ctxMenu, false);
   const r = ctxMenu.getBoundingClientRect();
   ctxMenu.style.left = `${Math.max(8, Math.min(window.innerWidth - r.width - 8, x))}px`;
   ctxMenu.style.top = `${Math.max(8, y - r.height - 10)}px`;
@@ -430,16 +538,14 @@ function showCtxMenu(x, y, items) {
 }
 
 function hideCtxMenu() {
-  if (!ctxMenu.hidden) {
-    ctxMenu.hidden = true;
-    scheduleSyncRects();
+  if (!ctxMenu.hidden && !ctxMenu.hasAttribute("data-closing")) {
+    setAnimatedHidden(ctxMenu, true, () => updateDockVisibility());
   }
 }
 
 function hideDownloadsPop() {
-  if (!downloadsPop.hidden) {
-    downloadsPop.hidden = true;
-    scheduleSyncRects();
+  if (!downloadsPop.hidden && !downloadsPop.hasAttribute("data-closing")) {
+    setAnimatedHidden(downloadsPop, true, () => updateDockVisibility());
   }
 }
 
@@ -500,6 +606,7 @@ function renderDock(force = false) {
       }));
     });
   }
+  invalidateDockBaseCache();
   scheduleSyncRects();
 }
 
@@ -589,7 +696,7 @@ document.getElementById("btnDockDownloads")?.addEventListener("click", async (e)
   const br = e.currentTarget.getBoundingClientRect();
   downloadsPop.style.left = `${Math.max(12, Math.min(window.innerWidth - 284, br.right - 274))}px`;
   downloadsPop.style.right = "auto";
-  downloadsPop.hidden = false;
+  setAnimatedHidden(downloadsPop, false);
   scheduleSyncRects();
 });
 
@@ -611,39 +718,55 @@ document.getElementById("btnDockTrash")?.addEventListener("contextmenu", (e) => 
   ]);
 });
 
-// Hiệu ứng phóng đại biểu tượng theo khoảng cách con trỏ chuột
+// Hiệu ứng phóng đại biểu tượng theo khoảng cách con trỏ chuột (zero forced reflow via cached base centers)
 dockBar?.addEventListener("mousemove", (e) => {
-  if (dockSettings.deckMagnify === false) return;
-  const items = dockBar.querySelectorAll(".dock-item");
-  items.forEach((el) => {
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const dist = Math.abs(e.clientX - cx);
+  if (dockSettings.deckMagnify === false || isReducedMotionPreferred()) return;
+  const cache = getDockBaseCache();
+  if (!cache || cache.items.length === 0) return;
+  const { items, centers } = cache;
+  for (let i = 0; i < items.length; i++) {
+    const dist = Math.abs(e.clientX - centers[i]);
     const scale = dist < 110 ? 1 + 0.36 * Math.cos((dist / 110) * (Math.PI / 2)) : 1;
-    el.style.setProperty("--mag", scale.toFixed(3));
-  });
+    items[i].style.setProperty("--mag", scale.toFixed(3));
+  }
 });
 
 dockBar?.addEventListener("mouseenter", () => {
+  clearTimeout(dockLeaveTimer);
+  dockLeaveTimer = null;
   isMouseInsideBar = true;
+  invalidateDockBaseCache();
   updateDockVisibility();
 });
 
 dockBar?.addEventListener("mouseleave", () => {
   isMouseInsideBar = false;
+  invalidateDockBaseCache();
   dockBar.querySelectorAll(".dock-item").forEach((el) => el.style.setProperty("--mag", "1"));
-  setTimeout(() => {
-    if (!previewPop.matches(":hover")) {
-      previewPop.hidden = true;
-      scheduleSyncRects();
+  clearTimeout(dockLeaveTimer);
+  dockLeaveTimer = setTimeout(() => {
+    dockLeaveTimer = null;
+    if (!isMouseInsideBar && !previewPop.matches(":hover")) {
+      setAnimatedHidden(previewPop, true);
     }
     updateDockVisibility();
   }, 180);
 });
 
+previewPop?.addEventListener("mouseenter", () => {
+  clearTimeout(dockLeaveTimer);
+  dockLeaveTimer = null;
+});
+
 previewPop?.addEventListener("mouseleave", () => {
-  previewPop.hidden = true;
-  scheduleSyncRects();
+  clearTimeout(dockLeaveTimer);
+  dockLeaveTimer = setTimeout(() => {
+    dockLeaveTimer = null;
+    if (!isMouseInsideBar && !previewPop.matches(":hover")) {
+      setAnimatedHidden(previewPop, true);
+    }
+    updateDockVisibility();
+  }, 140);
 });
 
 document.addEventListener("pointerdown", (e) => {
@@ -656,6 +779,16 @@ listen("island-dock-edge", (e) => {
   updateDockVisibility();
 }).catch(() => {});
 
+listen("island-hw", (e) => {
+  const hw = e?.payload;
+  if (!hw) return;
+  const nextFs = Boolean(hw.fullscreen_hidden);
+  if (nextFs !== fullscreenHidden) {
+    fullscreenHidden = nextFs;
+    syncDockTimers();
+  }
+}).catch(() => {});
+
 listen("island-settings", (e) => {
   if (e?.payload?.settings) {
     Object.assign(dockSettings, e.payload.settings);
@@ -664,8 +797,27 @@ listen("island-settings", (e) => {
   }
 }).catch(() => {});
 
-new ResizeObserver(scheduleSyncRects).observe(dockBar);
-window.addEventListener("resize", scheduleSyncRects);
+listen("island-file-changed", async (e) => {
+  if (e?.payload?.filename !== "settings.txt") return;
+  try {
+    const raw = await invoke("load_data_file", { filename: "settings.txt" });
+    if (raw) {
+      Object.assign(dockSettings, JSON.parse(raw));
+      applyThemeAndSizing();
+      renderDock(true);
+    }
+  } catch (_) {}
+}).catch(() => {});
+
+document.addEventListener("visibilitychange", () => syncDockTimers());
+new ResizeObserver(() => {
+  invalidateDockBaseCache();
+  scheduleSyncRects();
+}).observe(dockBar);
+window.addEventListener("resize", () => {
+  invalidateDockBaseCache();
+  scheduleSyncRects();
+});
 
 (async () => {
   try {
@@ -676,12 +828,6 @@ window.addEventListener("resize", scheduleSyncRects);
   await loadPins();
   await refreshWindows();
   await refreshTrashStatus();
-  setInterval(() => {
-    if (dockBar?.classList.contains("auto-hidden")) return;
-    refreshWindows();
-  }, 1500);
-  setInterval(() => {
-    if (dockBar?.classList.contains("auto-hidden")) return;
-    refreshTrashStatus();
-  }, 6000);
+  dockBootDone = true;
+  syncDockTimers(true);
 })();
