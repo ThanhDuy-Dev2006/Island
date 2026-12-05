@@ -35,17 +35,44 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-function setAnimatedHidden(el, hide) {
+function sanitizeImageDataUrl(val, maxLen = 2 * 1024 * 1024) {
+  const s = typeof val === "string" ? val.trim() : "";
+  if (!s || s.length > maxLen) return "";
+  return /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : "";
+}
+
+const animatedHideTimers = new WeakMap();
+let overlayCloseTimer = null;
+
+function setAnimatedHidden(el, hide, onHidden = null) {
   if (!el) return;
+  const prevTimer = animatedHideTimers.get(el);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    animatedHideTimers.delete(el);
+  }
   if (hide) {
-    if (el.hidden) return;
+    if (el.hidden && !el.hasAttribute("data-closing")) {
+      onHidden?.();
+      return;
+    }
+    const closeMs = isReducedMotionPreferred() ? 0 : 250;
+    if (closeMs <= 0) {
+      el.removeAttribute("data-closing");
+      el.hidden = true;
+      onHidden?.();
+      return;
+    }
     el.setAttribute("data-closing", "");
-    setTimeout(() => {
+    const tid = setTimeout(() => {
+      animatedHideTimers.delete(el);
       if (el.hasAttribute("data-closing")) {
         el.removeAttribute("data-closing");
         el.hidden = true;
       }
-    }, 150);
+      onHidden?.();
+    }, closeMs);
+    animatedHideTimers.set(el, tid);
   } else {
     el.removeAttribute("data-closing");
     el.hidden = false;
@@ -62,20 +89,64 @@ function resolveCloseLabel() {
   return "overlay_full";
 }
 
+let overlayCleanupTimer = null;
+let qpClockTimer = null;
+
 function clearHeavyOverlayDom() {
-  ["ovwGrid", "agGrid", "qsResults"].forEach((id) => {
+  ["ovwGrid", "agGrid", "qsResults", "qpMediaArt", "qpMediaCover", "qpMixerList", "qsClipImages"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = "";
   });
   qsClipImages = [];
+  qpLastSongKey = null;
+  if (qpClockTimer) {
+    clearInterval(qpClockTimer);
+    qpClockTimer = null;
+  }
+  if (typeof qpMixerDebounces !== "undefined" && qpMixerDebounces instanceof Map) {
+    qpMixerDebounces.forEach((t) => clearTimeout(t));
+    qpMixerDebounces.clear();
+  }
 }
 
 function closeOverlay() {
-  invoke("close_overlay_window", { label: resolveCloseLabel() }).catch(() => {});
-  try {
-    curWin?.hide?.().catch?.(() => {});
-  } catch (_) {}
-  setTimeout(clearHeavyOverlayDom, 180);
+  clearTimeout(overlayCloseTimer);
+  overlayCloseTimer = null;
+  clearTimeout(overlayCleanupTimer);
+  overlayCleanupTimer = null;
+
+  const finishClose = () => {
+    overlayCloseTimer = null;
+    invoke("close_overlay_window", { label: resolveCloseLabel() }).catch(() => {});
+    try {
+      curWin?.hide?.().catch?.(() => {});
+    } catch (_) {}
+    clearTimeout(overlayCleanupTimer);
+    overlayCleanupTimer = setTimeout(clearHeavyOverlayDom, 180);
+  };
+
+  const activeEl = viewEls[currentView];
+  const closeMs = isReducedMotionPreferred() ? 0 : 220;
+  if (closeMs <= 0 || !activeEl || activeEl.hidden) {
+    if (activeEl) {
+      activeEl.removeAttribute("data-closing");
+      activeEl.hidden = true;
+    }
+    backdropEl?.removeAttribute("data-closing");
+    finishClose();
+    return;
+  }
+
+  activeEl.setAttribute("data-closing", "");
+  backdropEl?.setAttribute("data-closing", "");
+  overlayCloseTimer = setTimeout(() => {
+    if (activeEl.hasAttribute("data-closing")) {
+      activeEl.removeAttribute("data-closing");
+      activeEl.hidden = true;
+    }
+    backdropEl?.removeAttribute("data-closing");
+    finishClose();
+  }, closeMs);
 }
 
 // ============================================================
@@ -90,13 +161,41 @@ function applyThemeTokens(s = cachedSettings) {
     : (s.colorMode || "dark");
   document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.accent = s.accentColor || "auto";
+  document.documentElement.classList.toggle("reduce-fx", !!s.reduceEffects);
 }
 prefDark?.addEventListener?.("change", () => applyThemeTokens(cachedSettings));
 
 // ============================================================
 // ICON CACHE & SLIDER PROGRESS HELPER
 // ============================================================
+const MAX_ICON_CACHE_ENTRIES = 120;
+const MAX_ICON_CACHE_BYTES = 2 * 1024 * 1024;
 const shellIconCache = new Map();
+let shellIconCacheBytes = 0;
+
+function setShellIconCache(key, val) {
+  const strVal = typeof val === "string" ? val : null;
+  const nextBytes = strVal ? strVal.length : 0;
+  if (nextBytes > MAX_ICON_CACHE_BYTES) return;
+  if (shellIconCache.has(key)) {
+    const prev = shellIconCache.get(key);
+    if (typeof prev === "string") shellIconCacheBytes -= prev.length;
+    shellIconCache.delete(key);
+  }
+  while (
+    shellIconCache.size > 0 &&
+    (shellIconCache.size >= MAX_ICON_CACHE_ENTRIES || shellIconCacheBytes + nextBytes > MAX_ICON_CACHE_BYTES)
+  ) {
+    const oldestKey = shellIconCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestVal = shellIconCache.get(oldestKey);
+    if (typeof oldestVal === "string") shellIconCacheBytes -= oldestVal.length;
+    shellIconCache.delete(oldestKey);
+  }
+  shellIconCache.set(key, strVal);
+  shellIconCacheBytes += nextBytes;
+}
+
 async function loadShellIcon(path, size = 32) {
   if (!path) return null;
   const key = `${size}:${path}`;
@@ -108,11 +207,7 @@ async function loadShellIcon(path, size = 32) {
   }
   try {
     const b64 = await invoke("get_shell_icon", { path, size, thumb: false });
-    if (shellIconCache.size >= 200) {
-      const oldest = shellIconCache.keys().next().value;
-      if (oldest !== undefined) shellIconCache.delete(oldest);
-    }
-    shellIconCache.set(key, b64 || null);
+    setShellIconCache(key, b64 || null);
     return b64 || null;
   } catch (_) {
     return null;
@@ -833,9 +928,16 @@ function updateQpMediaUI(media) {
   if (artEl) artEl.textContent = media.artist || media.source_app || "Hệ thống";
   if (playBtn) playBtn.innerHTML = ovIcon(media.playing ? "pause" : "play");
   if (coverEl) {
-    coverEl.innerHTML = media.thumbnail_b64
-      ? `<img src="${media.thumbnail_b64}" alt="" />`
-      : ovIcon("music");
+    const safeThumb = sanitizeImageDataUrl(media.thumbnail_b64);
+    if (safeThumb) {
+      coverEl.textContent = "";
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = safeThumb;
+      coverEl.appendChild(img);
+    } else {
+      coverEl.innerHTML = ovIcon("music");
+    }
   }
 }
 
@@ -974,16 +1076,170 @@ function evalMathExpression(raw) {
     const val = (parseFloat(pctMatch[1]) / 100) * parseFloat(pctMatch[2]);
     return Number.isFinite(val) ? Number(val.toFixed(8)).toString() : null;
   }
-  const normalized = s
-    .replace(/\bpi\b/gi, "Math.PI")
-    .replace(/\be\b/g, "Math.E")
-    .replace(/\b(sqrt|sin|cos|tan|abs|round|floor|ceil|log|pow|min|max)\b/gi, (_, fn) => `Math.${fn.toLowerCase()}`)
-    .replace(/\^/g, "**");
-  if (/[^0-9+\-*/().,%\sMathPIEsqrtcintabdlopwmx]/.test(normalized)) return null;
-  if (!/[+\-*/%()]|Math\./.test(normalized)) return null;
+
+  const MATH_FUNCS = {
+    sqrt: Math.sqrt,
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    abs: Math.abs,
+    round: Math.round,
+    floor: Math.floor,
+    ceil: Math.ceil,
+    log: Math.log,
+    pow: Math.pow,
+    min: Math.min,
+    max: Math.max
+  };
+
+  const tokens = [];
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if ((ch >= "0" && ch <= "9") || ch === ".") {
+      const numMatch = s.slice(i).match(/^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/);
+      if (!numMatch) return null;
+      const numVal = Number(numMatch[0]);
+      if (!Number.isFinite(numVal)) return null;
+      tokens.push({ type: "num", value: numVal });
+      i += numMatch[0].length;
+      continue;
+    }
+    if (ch === "*" && s[i + 1] === "*") {
+      tokens.push({ type: "op", value: "**" });
+      i += 2;
+      continue;
+    }
+    if ("+-*/%^(),".includes(ch)) {
+      tokens.push({ type: ch === "(" || ch === ")" || ch === "," ? ch : "op", value: ch });
+      i++;
+      continue;
+    }
+    if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")) {
+      const idMatch = s.slice(i).match(/^[a-zA-Z]+/);
+      const id = idMatch[0];
+      const lower = id.toLowerCase();
+      if (lower === "pi") {
+        tokens.push({ type: "const", value: Math.PI });
+      } else if (id === "e") {
+        tokens.push({ type: "const", value: Math.E });
+      } else if (Object.prototype.hasOwnProperty.call(MATH_FUNCS, lower)) {
+        tokens.push({ type: "fn", value: lower });
+      } else {
+        return null;
+      }
+      i += id.length;
+      continue;
+    }
+    return null;
+  }
+
+  if (tokens.length === 0) return null;
+  let pos = 0;
+  let hasMathOp = false;
+  const peek = () => tokens[pos] || null;
+  const next = () => tokens[pos++] || null;
+
+  function parseExpr() {
+    return parseAddSub();
+  }
+
+  function parseAddSub() {
+    let left = parseMulDiv();
+    while (true) {
+      const t = peek();
+      if (!t || t.type !== "op" || (t.value !== "+" && t.value !== "-")) break;
+      next();
+      hasMathOp = true;
+      const right = parseMulDiv();
+      left = t.value === "+" ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseMulDiv() {
+    let left = parseUnary();
+    while (true) {
+      const t = peek();
+      if (!t || t.type !== "op" || (t.value !== "*" && t.value !== "/" && t.value !== "%")) break;
+      next();
+      hasMathOp = true;
+      const right = parseUnary();
+      if (t.value === "*") left *= right;
+      else if (t.value === "/") left /= right;
+      else left %= right;
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    const t = peek();
+    if (t && t.type === "op" && (t.value === "+" || t.value === "-")) {
+      next();
+      hasMathOp = true;
+      const val = parseUnary();
+      return t.value === "-" ? -val : val;
+    }
+    return parsePower();
+  }
+
+  function parsePower() {
+    const base = parsePrimary();
+    const t = peek();
+    if (t && t.type === "op" && (t.value === "^" || t.value === "**")) {
+      next();
+      hasMathOp = true;
+      const exp = parseUnary();
+      return Math.pow(base, exp);
+    }
+    return base;
+  }
+
+  function parsePrimary() {
+    const t = next();
+    if (!t) throw new Error("Unexpected end");
+    if (t.type === "num") return t.value;
+    if (t.type === "const") {
+      hasMathOp = true;
+      return t.value;
+    }
+    if (t.type === "fn") {
+      hasMathOp = true;
+      const open = next();
+      if (!open || open.type !== "(") throw new Error("Expected (");
+      const first = peek();
+      if (first && first.type === ")") throw new Error("Empty args");
+      const args = [parseExpr()];
+      while (peek() && peek().type === ",") {
+        next();
+        args.push(parseExpr());
+      }
+      const close = next();
+      if (!close || close.type !== ")") throw new Error("Expected )");
+      if (t.value === "pow") {
+        if (args.length !== 2) throw new Error("pow expects 2 args");
+      } else if (t.value !== "min" && t.value !== "max") {
+        if (args.length !== 1) throw new Error("Expected 1 arg");
+      }
+      return MATH_FUNCS[t.value](...args);
+    }
+    if (t.type === "(") {
+      hasMathOp = true;
+      const val = parseExpr();
+      const close = next();
+      if (!close || close.type !== ")") throw new Error("Expected )");
+      return val;
+    }
+    throw new Error("Unexpected token");
+  }
+
   try {
-    const fn = new Function(`"use strict"; return (${normalized});`);
-    const val = fn();
+    const val = parseExpr();
+    if (pos !== tokens.length || !hasMathOp) return null;
     if (typeof val !== "number" || !Number.isFinite(val)) return null;
     return Number(val.toFixed(8)).toString();
   } catch (_) {
@@ -1063,6 +1319,7 @@ function highlightMatchHtml(text, query) {
   return qi === ql.length ? out : escapeHtml(s);
 }
 
+let qsHighlightRaf = null;
 function syncQsHighlight(instant = false) {
   const resultsEl = document.getElementById("qsResults");
   if (!resultsEl) return;
@@ -1074,13 +1331,22 @@ function syncQsHighlight(instant = false) {
     hl.style.opacity = "0";
     return;
   }
-  if (instant || isReducedMotionPreferred()) hl.style.transition = "none";
+  if (qsHighlightRaf !== null) {
+    cancelAnimationFrame(qsHighlightRaf);
+    qsHighlightRaf = null;
+  }
+  const snap = instant || isReducedMotionPreferred();
+  if (snap) hl.style.transition = "none";
   hl.style.opacity = "1";
   hl.style.setProperty("--y", `${target.offsetTop}px`);
   hl.style.setProperty("--h", `${target.offsetHeight || 46}px`);
-  if (instant || isReducedMotionPreferred()) {
-    void hl.offsetWidth;
-    hl.style.transition = "";
+  if (snap) {
+    qsHighlightRaf = requestAnimationFrame(() => {
+      qsHighlightRaf = requestAnimationFrame(() => {
+        qsHighlightRaf = null;
+        if (hl.isConnected) hl.style.transition = "";
+      });
+    });
   }
 }
 
@@ -1222,7 +1488,7 @@ function renderQuickSearch() {
     if (item.type === "app") icoHtml = ovIcon("app_fallback");
     else if (item.type === "file") icoHtml = ovIcon(item.isDir ? "folder" : "file");
     else if (item.type === "action") icoHtml = ovIcon(item.iconKey || "info");
-    else if (item.type === "clip_img") icoHtml = `<img src="${item.thumb}" alt="" />`;
+    else if (item.type === "clip_img") icoHtml = ovIcon("file");
     else if (item.type === "clip_text") {
       icoHtml = item.color ? `<span class="qs-swatch" style="background:${escapeHtml(item.color)}"></span>` : ovIcon(item.pinned ? "pin" : "clipboard");
     } else if (item.type === "todo") {
@@ -1258,10 +1524,27 @@ function renderQuickSearch() {
       <div class="qs-row-acts">${actsHtml}</div>
     `;
 
-    if (item.type === "app" || item.type === "file") {
+    if (item.type === "clip_img") {
+      const icoSlot = row.querySelector(".qs-row-ico");
+      const safeThumb = sanitizeImageDataUrl(item.thumb);
+      if (safeThumb && icoSlot) {
+        icoSlot.textContent = "";
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = safeThumb;
+        icoSlot.appendChild(img);
+      }
+    } else if (item.type === "app" || item.type === "file") {
       const icoSlot = row.querySelector(".qs-row-ico");
       loadShellIcon(item.path, 32).then((b64) => {
-        if (b64 && icoSlot) icoSlot.innerHTML = `<img src="${b64}" alt="" />`;
+        const safeSrc = sanitizeImageDataUrl(b64);
+        if (safeSrc && icoSlot) {
+          icoSlot.textContent = "";
+          const img = document.createElement("img");
+          img.alt = "";
+          img.src = safeSrc;
+          icoSlot.appendChild(img);
+        }
       });
     }
 
@@ -1349,7 +1632,7 @@ async function executeQsItem(item) {
       filename: "todo.txt",
       content: JSON.stringify(qsTodos, null, 2)
     }).catch(() => {});
-    await emit("island-settings-action", { action: "google_tasks_sync" }).catch(() => {});
+    await emit("island-action", { type: "google_tasks_sync" }).catch(() => {});
     showToast(t.done ? "Đã đánh dấu hoàn thành" : "Đã mở lại công việc");
     renderQuickSearch();
   }
@@ -1463,7 +1746,14 @@ async function renderAppGrid() {
     `;
     const slot = card.querySelector(".ag-card-ico");
     loadShellIcon(a.path, 48).then((b64) => {
-      if (b64 && slot) slot.innerHTML = `<img src="${b64}" alt="" />`;
+      const safeSrc = sanitizeImageDataUrl(b64);
+      if (safeSrc && slot) {
+        slot.textContent = "";
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = safeSrc;
+        slot.appendChild(img);
+      }
     });
     card.addEventListener("click", async () => {
       await invoke("launch_shell_target", { path: a.path }).catch(() => {});
@@ -1526,7 +1816,16 @@ async function renderOverview() {
     const thumbBox = card.querySelector(".ovw-win-thumb");
     invoke("capture_window_thumb", { hwnd: w.hwnd, maxW: 360 }).then((b64) => {
       if (thumbBox) {
-        thumbBox.innerHTML = b64 ? `<img src="${b64}" alt="" />` : "Không thể xem trước";
+        const safeSrc = sanitizeImageDataUrl(b64);
+        if (safeSrc) {
+          thumbBox.textContent = "";
+          const img = document.createElement("img");
+          img.alt = "";
+          img.src = safeSrc;
+          thumbBox.appendChild(img);
+        } else {
+          thumbBox.textContent = "Không thể xem trước";
+        }
       }
     }).catch(() => {
       if (thumbBox) thumbBox.textContent = w.app_name || "";
@@ -1567,7 +1866,24 @@ document.getElementById("btnOvwClose")?.addEventListener("click", closeOverlay);
 // ============================================================
 // ROUTER, KEYBOARD & TAURI EVENTS
 // ============================================================
+function syncQpClockTimer() {
+  if (document.hidden || currentView !== "quick_panel") {
+    if (qpClockTimer) {
+      clearInterval(qpClockTimer);
+      qpClockTimer = null;
+    }
+    return;
+  }
+  updateQpClock();
+  if (!qpClockTimer) qpClockTimer = setInterval(updateQpClock, 15000);
+}
+
 async function openView(view) {
+  clearTimeout(overlayCloseTimer);
+  overlayCloseTimer = null;
+  clearTimeout(overlayCleanupTimer);
+  overlayCleanupTimer = null;
+  backdropEl?.removeAttribute("data-closing");
   currentView = view || "quick_panel";
   if (backdropEl) {
     backdropEl.className = `ov-backdrop mode-${currentView}`;
@@ -1575,6 +1891,8 @@ async function openView(view) {
   Object.entries(viewEls).forEach(([k, el]) => {
     setAnimatedHidden(el, k !== currentView);
   });
+
+  syncQpClockTimer();
 
   if (currentView === "quick_panel") {
     qpActivePicker = "";
@@ -1656,7 +1974,10 @@ listen("island-settings", (e) => {
   }
 }).catch(() => {});
 
+document.addEventListener("visibilitychange", syncQpClockTimer);
+
 listen("island-hw", (e) => {
+  if (document.hidden) return;
   const hw = e?.payload;
   if (!hw || currentView !== "quick_panel") return;
   const slV = document.getElementById("slQpVol");
@@ -1692,9 +2013,24 @@ listen("island-clipboard-image", (e) => {
   }
 }).catch(() => {});
 
-listen("island-file-changed", (e) => {
-  if (e?.payload?.filename !== "todo.txt") return;
-  if (e.payload.content) {
+listen("island-file-changed", async (e) => {
+  const fn = e?.payload?.filename;
+  if (fn === "settings.txt") {
+    try {
+      const raw = await invoke("load_data_file", { filename: "settings.txt" });
+      if (raw) {
+        Object.assign(cachedSettings, JSON.parse(raw));
+        applyThemeTokens(cachedSettings);
+      }
+    } catch (_) {}
+    return;
+  }
+  if (fn === "clipboard.txt") {
+    if (currentView === "quick_search" && qsTab === "clipboard") refreshQsClipboard();
+    return;
+  }
+  if (fn !== "todo.txt") return;
+  if (typeof e.payload.content === "string" && e.payload.content !== "") {
     try {
       const parsed = JSON.parse(e.payload.content);
       if (Array.isArray(parsed)) {
@@ -1718,6 +2054,5 @@ listen("island-file-changed", (e) => {
     }
   } catch (_) {}
   applyThemeTokens(cachedSettings);
-  setInterval(updateQpClock, 15000);
   openView(currentView);
 })();
