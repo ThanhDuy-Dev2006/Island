@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Island</title><link rel="icon" href="robot-avatar-dark.svg"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="unified-ui.css"><link rel="stylesheet" href="music.css" />
+</head>
+<body data-ui="music">
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="#" aria-label="Island"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 21V11m6 15V6m6 17V9m6 10v-6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg></span><span>Island<span class="brand-sub">ÂM NHẠC</span></span></a>
+    <nav aria-label="Thư viện nhạc">
+      <button class="nav-item active" data-nav="discover"><span data-icon="compass"></span>Khám phá</button>
+      <button class="nav-item" data-nav="favorites" aria-label="Yêu thích"><span data-icon="heart"></span>Yêu thích<span class="nav-count" id="favoriteCount">0</span></button>
+      <button class="nav-item" data-nav="recent"><span data-icon="clock"></span>Nghe gần đây</button>
+      <div class="nav-label">BỘ SƯU TẬP <button id="newPlaylist" class="icon-button" title="Tạo playlist" aria-label="Tạo playlist"><span data-icon="plus"></span></button></div>
+      <div id="localPlaylists"></div>
+      <div class="nav-label">TÀI KHOẢN NHẠC</div>
+      <button class="nav-item" data-nav="sc_likes"><span data-icon="cloud"></span>Bài đã thích</button>
+      <button class="nav-item" data-nav="sc_playlists"><span data-icon="list"></span>Playlist & album</button>
+    </nav>
+    <div class="side-bottom"><button id="licenses" class="quiet">Giấy phép & ghi công</button><span>Không gian âm nhạc của bạn</span></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar" data-tauri-drag-region>
+      <form id="searchForm" role="search"><span data-icon="search"></span><input id="searchInput" type="search" autocomplete="off" maxlength="512" placeholder="Tìm bài hát, nghệ sĩ hoặc dán liên kết" aria-label="Tìm nhạc"><kbd>/</kbd></form>
+      <button id="account" class="account"><span data-icon="user"></span><span id="accountName">Kết nối</span></button>
+      <div class="window-controls"><button id="minimize" class="icon-button" aria-label="Thu nhỏ"><span data-icon="minus"></span></button><button id="close" class="icon-button close" aria-label="Đóng trang nhạc"><span data-icon="close"></span></button></div>
+    </header>
+    <main id="content" tabindex="-1">
+      <section class="hero" id="hero" aria-labelledby="heroTitle">
+        <div class="hero-copy"><span class="eyebrow"><i aria-hidden="true"></i> TUYỂN CHỌN BỞI ISLAND</span><h1 id="heroTitle">Bật nhạc lên.<br><span>Thả mình một chút.</span></h1><p>Một giai điệu hay. Một ngày thật khác.</p><div class="hero-actions"><button id="heroPlay" class="primary" disabled><span data-icon="play"></span>Nghe ngay</button><span class="hero-caption">Không gian của riêng bạn</span></div></div>
+        <div class="hero-gallery" id="heroGallery" aria-hidden="true"><div class="hero-sleeve sleeve-one"></div><div class="hero-sleeve sleeve-two"></div><div class="hero-sleeve sleeve-three"></div><span class="hero-stamp">ISLAND<br><b>DAILY MIX</b></span></div>
+      </section>
+      <div class="browse-bar" id="moodBar"><div class="genre-chips" aria-label="Thể loại khám phá"><button data-discover="lofi chill" aria-pressed="true">Lofi & Chill</button><button data-discover="vietnam indie" aria-pressed="false">Indie Việt</button><button data-discover="chill electronic" aria-pressed="false">Electronic</button><button data-discover="piano ambient" aria-pressed="false">Piano</button></div><span class="browse-note">Tìm giai điệu hợp với bạn</span></div>
+      <div class="section-heading"><div><span id="sectionEyebrow" class="eyebrow section-kicker">KHÁM PHÁ</span><h2 id="sectionTitle">Hôm nay bạn muốn nghe gì?</h2><p id="sectionDescription">Chọn một bài và để âm nhạc tiếp tục.</p></div><div class="section-actions"><span id="resultCount" class="result-count"></span><button id="reloadView" class="icon-button" aria-label="Tải lại danh sách"><span data-icon="repeat"></span></button><button data-main-rail="-1" class="icon-button" aria-label="Tuyển chọn trước"><span data-icon="previous"></span></button><button data-main-rail="1" class="icon-button" aria-label="Tuyển chọn tiếp theo"><span data-icon="next"></span></button><button id="playAll" class="primary" hidden><span data-icon="play"></span>Phát tất cả</button></div></div>
+      <div id="favoriteFilters" class="library-filters" aria-label="Nguồn yêu thích" hidden><button data-favorite-filter="all" aria-pressed="true">Tất cả</button><button data-favorite-filter="island" aria-pressed="false">Lưu trên Island</button><button data-favorite-filter="soundcloud" aria-pressed="false">Từ tài khoản nhạc</button></div>
+      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+      <div id="results" class="results"></div><div id="recommendationSections" aria-label="Đề xuất âm nhạc"></div><button id="loadMore" class="secondary load-more" hidden>Xem thêm</button>
+    </main>
+  </div>
+  <aside id="queuePanel" class="queue-panel" hidden><div class="queue-heading"><div><span class="eyebrow">TIẾP THEO</span><h2>Hàng đợi <span id="queueCount"></span></h2></div><button id="closeQueue" class="icon-button" aria-label="Đóng hàng đợi"><span data-icon="close"></span></button></div><div id="queueList"></div></aside>
+  <footer class="player">
+    <div id="playbackError" class="playback-error" role="alert" hidden></div>
+    <div class="now-playing"><div class="cover-placeholder" id="currentCover"><span data-icon="note"></span></div><div class="current-meta"><a id="currentTitle" target="_blank" rel="noopener noreferrer">Chưa có bài đang phát</a><span id="currentArtist">Chọn một bài để bắt đầu</span><span id="quality" class="quality" hidden></span></div><button id="currentFavorite" class="icon-button" aria-label="Yêu thích bài đang phát" disabled><span data-icon="heart"></span></button></div>
+    <div class="transport"><div class="transport-buttons"><button id="repeat" class="icon-button" aria-label="Lặp hàng đợi" aria-pressed="false"><span data-icon="repeat"></span></button><button id="previous" class="icon-button" aria-label="Bài trước"><span data-icon="previous"></span></button><button id="playPause" class="play-button" aria-label="Phát" disabled><span data-icon="play"></span></button><button id="next" class="icon-button" aria-label="Bài tiếp"><span data-icon="next"></span></button><button id="toggleQueue" class="icon-button" aria-label="Mở hàng đợi" aria-expanded="false"><span data-icon="list"></span></button></div><div class="seek-row"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Vị trí bài hát" disabled><span id="duration">0:00</span></div></div>
+    <div class="player-options"><div class="volume"><button type="button" id="openEq" class="quiet" aria-label="Mở Equalizer">EQ</button><span data-icon="volume"></span><input id="volume" type="range" min="0" max="100" value="70" aria-label="Âm lượng nhạc"></div><label class="source-label">Tai thỏ & widgets<select id="source" aria-label="Nguồn nhạc tai thỏ và widgets"><option value="island">Nhạc Island</option><option value="system">Ứng dụng khác</option></select></label></div>
+  </footer>
+</div>
+<dialog id="eqDialog"><form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Đóng Equalizer"><span data-icon="close"></span></button></form><span class="eyebrow">ÂM THANH</span><h2>Equalizer</h2><p>Tinh chỉnh 10 dải tần. Island tự chừa khoảng âm lượng để hạn chế méo tiếng.</p><div class="eq-toolbar"><label><input type="checkbox" id="eqEnabled"> Bật EQ</label><select id="eqPreset" aria-label="Kiểu EQ"><option value="flat">Cân bằng</option><option value="bass">Bass ấm</option><option value="voice">Rõ giọng</option><option value="bright">Trong trẻo</option></select></div><div id="eqBands" class="eq-bands"></div></dialog>
+<dialog id="accountDialog" aria-labelledby="accountDialogTitle" aria-describedby="accountDescription"><form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Đóng"><span data-icon="close"></span></button></form><div class="connection-mark" aria-hidden="true"><span data-icon="cloud"></span></div><span class="eyebrow">ISLAND / KẾT NỐI</span><h2 id="accountDialogTitle">Kết nối với Island</h2><p id="accountDescription">Mang những bài đã thích và playlist của bạn vào cùng một nơi. Đăng nhập qua trình duyệt để mở thư viện tài khoản.</p><div class="account-info" id="loginState" role="status" aria-live="polite"></div><button id="login" class="primary wide"><span data-icon="cloud"></span>Kết nối tài khoản nhạc</button><button id="disconnect" class="secondary wide" hidden>Ngắt kết nối tài khoản</button><p class="fine-print">Phiên đăng nhập được mã hóa trên máy. Bài yêu thích và playlist lưu trên Island vẫn được giữ riêng khi ngắt kết nối.</p><details class="provider-details"><summary>Chi tiết dịch vụ & quyền riêng tư</summary><p>Kết nối SoundCloud sử dụng máy chủ trung gian MotlySCL (motlysuana.org), dịch vụ bên thứ ba không do Island kiểm định. Máy chủ giữ và chuyển tiếp phiên OAuth cùng các yêu cầu đã xác thực. Island không yêu cầu mật khẩu trực tiếp.</p></details><div class="dialog-rule"></div><button id="clearCache" class="quiet">Dọn bộ nhớ đệm nhạc trên đĩa</button></dialog>
+<dialog id="playlistDialog"><form id="playlistForm"><span class="eyebrow">THƯ VIỆN ISLAND</span><h2>Tạo playlist</h2><label>Tên playlist<input id="playlistName" maxlength="80" required placeholder="Những ngày dịu dàng…"></label><div class="dialog-actions"><button type="button" id="cancelPlaylist" class="secondary">Hủy</button><button class="primary" type="submit">Tạo playlist</button></div></form></dialog>
+<dialog id="addDialog"><form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Đóng"><span data-icon="close"></span></button></form><h2>Thêm vào playlist</h2><div id="playlistChoices"></div><button id="createForTrack" class="secondary wide">Tạo playlist mới</button></dialog>
+<dialog id="licenseDialog"><form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Đóng"><span data-icon="close"></span></button></form><h2>Giấy phép & ghi công</h2><pre id="licenseText"></pre></dialog>
+<div id="contextMenu" class="context-menu" role="menu" hidden></div><div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="music.js"></script><script src="ui-preferences.js"></script>
+</body></html>
