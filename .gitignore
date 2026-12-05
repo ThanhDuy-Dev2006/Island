@@ -53,3 +53,13 @@ HANDOFF.md
 .env
 .env.local
 client_secret*.json
+
+# Generated native taskbar resources
+src-tauri/resources/
+
+# Internal coordination, build notes & python caches
+coordination/
+design-system/
+__pycache__/
+*.pyc
+MUSIC_INTEGRATION.txt
