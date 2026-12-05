@@ -56,7 +56,70 @@ fn load_local_env_creds() {
     }
 }
 
+fn build_taskbar_tap_dll() {
+    let manifest_dir = PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is not set"),
+    );
+    let native_dir = manifest_dir.join("native").join("taskbar_glass");
+    let tap_cpp = native_dir.join("tap.cpp");
+    let tap_def = native_dir.join("tap.def");
+    let build_ps1 = native_dir.join("build.ps1");
+    let out_dir = manifest_dir.join("resources");
+    let out_dll = out_dir.join("island-taskbar-tap.dll");
+
+    println!("cargo:rerun-if-changed=native/taskbar_glass/tap.cpp");
+    println!("cargo:rerun-if-changed=native/taskbar_glass/tap.def");
+    println!("cargo:rerun-if-changed=native/taskbar_glass/build.ps1");
+    println!("cargo:rerun-if-changed=resources/island-taskbar-tap.dll");
+
+    let needs_build = match std::fs::metadata(&out_dll).and_then(|m| m.modified()) {
+        Ok(dll_mtime)
+            if std::fs::metadata(&out_dll)
+                .map(|m| m.len() >= 1024)
+                .unwrap_or(false) =>
+        {
+            [&tap_cpp, &tap_def, &build_ps1].iter().any(|input| {
+                std::fs::metadata(input)
+                    .and_then(|m| m.modified())
+                    .map(|in_mtime| in_mtime > dll_mtime)
+                    .unwrap_or(true)
+            })
+        }
+        _ => true,
+    };
+
+    if needs_build {
+        let output = std::process::Command::new("powershell")
+            .arg("-NoProfile")
+            .arg("-ExecutionPolicy")
+            .arg("Bypass")
+            .arg("-File")
+            .arg(&build_ps1)
+            .arg("-OutDir")
+            .arg(&out_dir)
+            .output()
+            .unwrap_or_else(|e| panic!("Failed to launch powershell for Taskbar TAP build: {e}"));
+
+        if !output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            panic!(
+                "Taskbar TAP native build failed ({}):\nstdout:\n{}\nstderr:\n{}",
+                output.status, stdout, stderr
+            );
+        }
+    }
+
+    if !out_dll.is_file() {
+        panic!(
+            "Expected Taskbar TAP DLL was not produced at {}",
+            out_dll.display()
+        );
+    }
+}
+
 fn main() {
     load_local_env_creds();
+    build_taskbar_tap_dll();
     tauri_build::build()
 }
