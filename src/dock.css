@@ -35,12 +35,13 @@ body {
   padding: 7px 11px;
   border-radius: 20px;
   max-width: calc(100vw - 24px);
-  transition: transform 0.28s var(--spring-phy), opacity 0.2s ease;
+  transition: transform 320ms var(--ease-open, cubic-bezier(0.22, 1, 0.36, 1)), opacity 240ms var(--ease-open, ease);
 }
 .dock-bar.auto-hidden {
   transform: translateX(-50%) translateY(calc(100% + 22px));
   opacity: 0;
   pointer-events: none;
+  transition: transform 260ms var(--ease-close, cubic-bezier(0.4, 0, 0.2, 1)), opacity 220ms var(--ease-close, ease);
 }
 
 .dock-group {
@@ -75,7 +76,7 @@ body {
   justify-content: center;
   transform-origin: bottom center;
   transform: scale(var(--mag, 1)) translateY(calc((var(--mag, 1) - 1) * -18px));
-  transition: transform 0.14s var(--spring-phy), background 0.14s ease, box-shadow 0.14s ease;
+  transition: transform var(--dur-hover, 150ms) var(--ease-open, var(--spring-phy)), background var(--dur-hover, 150ms) ease, box-shadow var(--dur-hover, 150ms) ease;
 }
 .dock-item:hover {
   background: var(--card-bg-hover);
@@ -155,8 +156,7 @@ body {
 .dock-popover {
   position: fixed;
   bottom: 84px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: calc(50% - 124px);
   width: 248px;
   padding: 9px;
   border-radius: 14px;
@@ -339,4 +339,21 @@ body {
 .dp-btn .dk-svg-sm {
   width: 11px;
   height: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-bar,
+  .dock-bar.auto-hidden,
+  .dock-item,
+  .dock-popover,
+  .dock-downloads,
+  .dock-ctx,
+  .ctx-btn,
+  .dp-btn,
+  .ddl-row {
+    transition-duration: 0.001ms !important;
+  }
+  .dock-item {
+    transform: none !important;
+  }
 }
