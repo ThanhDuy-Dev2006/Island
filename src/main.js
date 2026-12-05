@@ -22,6 +22,15 @@ function resolveMyWindowLabel() {
 
 let myWindowLabel = resolveMyWindowLabel();
 
+const MOTION_OPEN_MS = 360;
+const MOTION_COLLAPSE_MS = 300;
+const MOTION_PAGE_MS = 240;
+const MOTION_PEEK_MS = 300;
+const MOTION_REDUCED_MS = 60;
+const MOTION_FAST_SCALE = 0.72;
+const COLLAPSED_PILL_STATES = new Set(["pet", "both", "idle", "capsule", "mini-lyrics"]);
+const PEEK_STATES = new Set(["bt", "charge"]);
+
 const ALL_PAGES = ["music", "today", "weather", "widgets", "pomo", "water", "shelf", "todo", "prayer", "ai"];
 const PAGE_LAYER_MAP = {
   music: ".l-music",
@@ -34,6 +43,27 @@ const PAGE_LAYER_MAP = {
   todo: ".l-todo",
   prayer: ".l-prayer",
   ai: ".l-ai"
+};
+const STATE_LAYER_MAP = {
+  pet: ".l-pet",
+  both: ".l-both",
+  idle: ".l-idle",
+  "mini-lyrics": ".l-mini-lyrics",
+  capsule: ".l-capsule",
+  music: ".l-music",
+  lyrics: ".l-lyrics",
+  today: ".l-today",
+  weather: ".l-weather",
+  widgets: ".l-widgets",
+  pomo: ".l-pomo",
+  water: ".l-water",
+  shelf: ".l-shelf",
+  todo: ".l-todo",
+  prayer: ".l-prayer",
+  ai: ".l-ai",
+  settings: ".l-settings",
+  bt: ".l-bt",
+  charge: ".l-charge"
 };
 
 function getActivePages() {
@@ -50,8 +80,45 @@ let isExpanded = false;
 let isPinned = false;
 let hoverCloseTimer = null;
 let peekReturnTimer = null;
+let peekActiveUntil = 0;
 let isDomMouseInside = false;
 let hoverCollapseRetries = 0;
+let hoverSeq = 0;
+let suppressedHoverReopenUntilExit = false;
+let lastSentBoundsKey = "";
+let notchBoundsRequestSeq = 0;
+let lastVisualizerDemand = null;
+let shelfClipReleaseTimer = null;
+let prewarmHandle = null;
+let prewarmIsIdle = false;
+let startupPrewarmTimer = null;
+let startupPrewarmIdle = null;
+let startupPrewarmIdleIsIdle = false;
+let todoReminderTimer = null;
+let pendingWaterToast = "";
+
+const pageDirty = {
+  today: true,
+  weather: true,
+  widgets: true,
+  prayer: true,
+  shelf: true,
+  music: true,
+  lyrics: true,
+  water: true,
+  todo: true
+};
+const pageRendered = {
+  today: false,
+  weather: false,
+  widgets: false,
+  prayer: false,
+  shelf: false,
+  music: false,
+  lyrics: false,
+  water: false,
+  todo: false
+};
 
 // Cấu hình đầy đủ Island 1.2.0
 let settings = {
@@ -208,6 +275,18 @@ let settings = {
   deckShowDownloads: true,
   deckShowTrash: true,
   hideTaskbar: false,
+  taskbarGlassEnabled: false,
+  taskbarGlassMode: "dark_glass",
+  taskbarGlassColor: "#0b101a",
+  taskbarGlassAlpha: 155,
+  taskbarGlassColorSource: "theme",
+  taskbarGlassApplyAll: true,
+  taskbarGlassMonitors: [],
+  taskbarGlassSmartMax: false,
+  taskbarGlassMaxAlpha: 168,
+  taskbarGlassPauseFs: true,
+  taskbarGlassPerfMode: false,
+  taskbarGlassHideBorder: false,
   enableRail: false,
   railBehavior: "overlay", // "fixed" | "overlay" | "smart"
   railShowAppMenu: true,
@@ -239,7 +318,19 @@ let sysStats = {
 // Khởi tạo sớm toàn bộ trạng thái để tránh lỗi Temporal Dead Zone (TDZ)
 let isAiResizing = false;
 let isFullscreenHidden = false;
-let u459PopTimer = null;
+let mediaProgressTimer = null;
+let expandedWatchdogTimer = null;
+let hwPollTimer = null;
+let petMoodTimer = null;
+let clockTimer = null;
+let pomoDeadlineTimer = null;
+let pomoEndEpochMs = 0;
+let waterInterval = null;
+let waterDeadlineTimer = null;
+let waterNextRemindAtMs = 0;
+let petBlinkTimer = null;
+let petBlinkClearTimer = null;
+let motion = null;
 let mediaState = {
   hasSession: false,
   playing: false,
@@ -306,6 +397,10 @@ let googleTasksStatus = {
 let isGoogleTasksSyncing = false;
 let googleSyncDebounceTimer = null;
 let isSavingTodoFromMain = false;
+let isSavingFocusFromMain = false;
+let isSavingWaterFromMain = false;
+let isSavingNotifFromMain = false;
+let isSavingAiHistoryFromMain = false;
 
 const UX_ICONS = {
   bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
@@ -381,7 +476,7 @@ function renderNotifIcon(iconKey, size = 13) {
 }
 
 let notifList = [
-  { icon: "spark", title: "Chào mừng đến với Island 1.3.0", sub: "Tai thỏ thông minh đã sẵn sàng đồng hành cùng bạn", time: "Hôm nay" }
+  { icon: "spark", title: "Chào mừng đến với Island 1.3.1", sub: "Tai thỏ thông minh đã sẵn sàng đồng hành cùng bạn", time: "Hôm nay" }
 ];
 let unreadNotifCount = 0;
 
@@ -1004,8 +1099,25 @@ async function fetchCalendarAgenda() {
     if (typeof renderTodayPage === "function") renderTodayPage();
     if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
     if (typeof renderCapsuleState === "function") renderCapsuleState();
+    if (myWindowLabel === "main") {
+      emit("island-calendar-updated", {
+        events: calendarEvents,
+        dayKey: calendarLastDayKey
+      }).catch(() => {});
+    }
   } catch (_) {}
 }
+
+listen("island-calendar-updated", (e) => {
+  if (myWindowLabel === "main") return;
+  const p = e?.payload;
+  if (!p) return;
+  if (Array.isArray(p.events)) calendarEvents = p.events;
+  if (p.dayKey) calendarLastDayKey = p.dayKey;
+  if (typeof renderTodayPage === "function") renderTodayPage();
+  if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
+  if (typeof renderCapsuleState === "function") renderCapsuleState();
+}).catch(() => {});
 
 function getActiveLiveActivity() {
   if (settings.liveActivity === false) return null;
@@ -1126,25 +1238,25 @@ document.getElementById("petLiveActivityBadge")?.addEventListener("click", (e) =
 
 function getDimensionsForState(s) {
   if (s === "pet" && liveActivityActive) {
-    return { w: 214, h: 32, exp: false };
+    return { w: 214, h: 34, exp: false };
   }
   if ((s === "pet" || s === "both" || s === "idle") && settings.minimal && !mediaState.playing) {
     return { w: s === "both" ? 138 : 118, h: 28, exp: false };
   }
   switch (s) {
     case "pet":
-      return { w: 155, h: 32, exp: false };
+      return { w: 166, h: 34, exp: false };
     case "both":
-      return { w: 176, h: 32, exp: false };
+      return { w: 188, h: 34, exp: false };
     case "idle":
-      return { w: 150, h: 30, exp: false };
+      return { w: 160, h: 32, exp: false };
     case "capsule":
-      return { w: currentCapsuleWidth || 236, h: 32, exp: false };
+      return { w: currentCapsuleWidth || 240, h: 34, exp: false };
     case "mini-lyrics":
-      return { w: currentMiniLyrWidth || 260, h: 30, exp: false };
+      return { w: currentMiniLyrWidth || 264, h: 32, exp: false };
     case "bt":
     case "charge":
-      return { w: 310, h: 60, exp: false };
+      return { w: 314, h: 60, exp: false };
     case "lyrics":
       return { w: 520, h: 140, exp: true };
     case "ai": {
@@ -1157,6 +1269,64 @@ function getDimensionsForState(s) {
     default:
       return { w: 480, h: 140, exp: true };
   }
+}
+
+let lastShellSvgKey = "";
+
+function getNotchShellRadii(stateName, w, h) {
+  if (stateName === "pet" && liveActivityActive) {
+    return { r: 18, e: 12 };
+  }
+  if (settings.minimal && !mediaState.playing && (stateName === "pet" || stateName === "both" || stateName === "idle")) {
+    return { r: 14, e: 9 };
+  }
+  switch (stateName) {
+    case "pet":
+    case "both":
+    case "capsule":
+      return { r: 20, e: 13 };
+    case "idle":
+    case "mini-lyrics":
+      return { r: 19, e: 12 };
+    case "bt":
+    case "charge":
+      return { r: 26, e: 15 };
+    case "ai":
+      return { r: 38, e: 20 };
+    default:
+      return { r: 36, e: 20 };
+  }
+}
+
+function buildNotchShellPaths(w, h, r, e) {
+  const safeW = Math.max(40, Number(w) || 166);
+  const safeH = Math.max(20, Number(h) || 34);
+  const eClamped = Math.max(0, Math.min(Number(e) || 0, safeH * 0.44, safeW * 0.25));
+  const rClamped = Math.max(4, Math.min(Number(r) || 14, safeH - eClamped, safeW * 0.5));
+  const totalW = safeW + eClamped * 2;
+  const x0 = eClamped;
+  const x1 = eClamped + safeW;
+  const curve = `M 0 0 A ${eClamped} ${eClamped} 0 0 1 ${x0} ${eClamped} L ${x0} ${safeH - rClamped} A ${rClamped} ${rClamped} 0 0 0 ${x0 + rClamped} ${safeH} L ${x1 - rClamped} ${safeH} A ${rClamped} ${rClamped} 0 0 0 ${x1} ${safeH - rClamped} L ${x1} ${eClamped} A ${eClamped} ${eClamped} 0 0 1 ${totalW} 0`;
+  return { totalW, h: safeH, e: eClamped, r: rClamped, fill: `${curve} Z`, rim: curve };
+}
+
+function updateNotchShellSvg(stateName) {
+  if (!mn || settings.notchStyle === "floating") return;
+  const s = stateName || mn.dataset.s || "both";
+  const svg = document.getElementById("mnShellSvg");
+  const fillPath = document.getElementById("mnShellFill");
+  const rimPath = document.getElementById("mnShellRim");
+  if (!svg || !fillPath || !rimPath) return;
+  const dim = getDimensionsForState(s);
+  const radii = getNotchShellRadii(s, dim.w, dim.h);
+  const key = `${s}|${dim.w}|${dim.h}|${radii.r}|${radii.e}`;
+  if (key === lastShellSvgKey) return;
+  lastShellSvgKey = key;
+  const built = buildNotchShellPaths(dim.w, dim.h, radii.r, radii.e);
+  svg.setAttribute("viewBox", `0 0 ${built.totalW} ${built.h}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  fillPath.setAttribute("d", built.fill);
+  rimPath.setAttribute("d", built.rim);
 }
 
 let activeCapsuleMeetingLink = "";
@@ -1314,7 +1484,37 @@ document.getElementById("btnCapsuleJoin")?.addEventListener("click", (e) => {
 let cachedMnRect = null;
 let cachedMnRectAt = 0;
 
+function getFloatingTopOffset(u = getEffectiveScale()) {
+  if (settings.notchStyle !== "floating") return 0;
+  const gap = Number.isFinite(Number(settings.floatingTopGap))
+    ? Math.max(0, Math.min(24, Number(settings.floatingTopGap)))
+    : 6;
+  return gap * u;
+}
+
+function sendNotchBounds(width, height, expanded, u = getEffectiveScale()) {
+  const topOffset = getFloatingTopOffset(u);
+  const w = Math.round(width * 100) / 100;
+  const h = Math.round(height * 100) / 100;
+  const top = Math.round(topOffset * 100) / 100;
+  const key = `${w}|${h}|${expanded ? 1 : 0}|${top}`;
+  if (key === lastSentBoundsKey) return;
+  lastSentBoundsKey = key;
+  const requestSeq = ++notchBoundsRequestSeq;
+  invoke("set_notch_bounds", {
+    width: w,
+    height: h,
+    expanded: !!expanded,
+    topOffset: top
+  }).catch(() => {
+    // A failed send must not suppress a later sync of the same bounds.
+    // An older rejected request must not invalidate a newer successful one.
+    if (requestSeq === notchBoundsRequestSeq) lastSentBoundsKey = "";
+  });
+}
+
 function syncNotchBounds(stateName) {
+  if (!stateName && motion?.active && motion.mode === "collapse") return;
   const s = stateName || mn.dataset.s || "both";
   if (s === "capsule") {
     mn.style.setProperty("--cap-w", `${currentCapsuleWidth || 236}px`);
@@ -1331,95 +1531,777 @@ function syncNotchBounds(stateName) {
   }
   mn.style.removeProperty("--w");
   mn.style.removeProperty("--h");
+  if (typeof updateNotchShellSvg === "function") updateNotchShellSvg(s);
 
-  invoke("set_notch_bounds", {
-    width: dim.w * u,
-    height: dim.h * u,
-    expanded: dim.exp
-  }).catch(() => {});
+  sendNotchBounds(dim.w * u, dim.h * u, dim.exp, u);
+}
+
+function isMotionReduced() {
+  // GPU decoration and interaction motion are separate preferences. The
+  // reduceEffects switch disables particles/blur, not opening and closing.
+  return !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+}
+
+function getMotionMs(kindOrMs) {
+  let baseMs = kindOrMs;
+  if (typeof kindOrMs === "string") {
+    if (kindOrMs === "open") baseMs = MOTION_OPEN_MS;
+    else if (kindOrMs === "collapse") baseMs = MOTION_COLLAPSE_MS;
+    else if (kindOrMs === "page") baseMs = MOTION_PAGE_MS;
+    else if (kindOrMs === "peek") baseMs = MOTION_PEEK_MS;
+    else baseMs = MOTION_PAGE_MS;
+  }
+  if (isMotionReduced()) return MOTION_REDUCED_MS;
+  const isFast = !!settings.fastAnim || settings.perfMode === "ultra";
+  return isFast ? Math.round(baseMs * MOTION_FAST_SCALE) : baseMs;
+}
+
+function parseLayerOpacity(el, fallback = 1) {
+  if (!el || el.style.opacity === "") return fallback;
+  const v = parseFloat(el.style.opacity);
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback;
+}
+
+function parseLayerTranslate(el) {
+  const tf = el?.style?.transform || "";
+  const m = tf.match(/translate3d\(\s*([-\d.]+)px\s*,\s*([-\d.]+)px/);
+  if (m) {
+    return {
+      x: parseFloat(m[1]) || 0,
+      y: parseFloat(m[2]) || 0
+    };
+  }
+  return { x: 0, y: 0 };
+}
+
+function easeOutMotion(t) {
+  if (t >= 1) return 1;
+  if (t <= 0) return 0;
+  return 1 - Math.pow(1 - t, 3.2);
+}
+
+function easeOutSpring(t) {
+  // Monotonic ease: smooth takeoff and settle without stretching past the target.
+  const p = Math.max(0, Math.min(1, t));
+  return p * p * (3 - 2 * p);
+}
+
+class IslandMotionController {
+  constructor(rootEl) {
+    this.mn = rootEl;
+    this.rafId = null;
+    this.initialized = false;
+    this.mode = "idle";
+    this.curSx = 1;
+    this.curSy = 1;
+    this.fromState = "";
+    this.targetState = rootEl?.dataset.s || "both";
+    this.hostDim = null;
+    this.settledQueue = [];
+    this.allLayers = null;
+  }
+
+  getLayers() {
+    if (!this.allLayers && this.mn) {
+      this.allLayers = Array.from(this.mn.querySelectorAll(".ly"));
+    }
+    return this.allLayers || [];
+  }
+
+  getLayer(stateName) {
+    const sel = STATE_LAYER_MAP[stateName];
+    return sel && this.mn ? this.mn.querySelector(sel) : null;
+  }
+
+  getHeaderLayers() {
+    if (!this.mn) return [];
+    return [this.mn.querySelector(".l-hdr"), this.mn.querySelector(".l-dots")].filter(Boolean);
+  }
+
+  get active() {
+    return this.rafId !== null;
+  }
+
+  isAnimating() {
+    return this.rafId !== null;
+  }
+
+  isCollapsing() {
+    return this.mode === "collapse" && this.rafId !== null;
+  }
+
+  getLogicalState() {
+    return this.targetState || this.mn?.dataset.s || "both";
+  }
+
+  onSettled(cb) {
+    if (typeof cb !== "function") return;
+    if (!this.isAnimating()) {
+      cb();
+      return;
+    }
+    this.settledQueue.push(cb);
+  }
+
+  clearLayerStyles(keepLayer = null) {
+    for (const ly of this.getLayers()) {
+      if (ly === keepLayer) continue;
+      ly.classList.remove("ly-leaving", "slide-next", "slide-prev");
+      ly.style.removeProperty("opacity");
+      ly.style.removeProperty("transform");
+      ly.style.removeProperty("transform-origin");
+    }
+  }
+
+  clearAllAnimatedStyles() {
+    this.clearLayerStyles(null);
+    for (const hl of this.getHeaderLayers()) {
+      hl.style.removeProperty("opacity");
+      hl.style.removeProperty("transform");
+    }
+  }
+
+  stopRaf() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  settle() {
+    this.stopRaf();
+    const prevMode = this.mode;
+    const target = this.targetState;
+    this.mode = "idle";
+    this.curSx = 1;
+    this.curSy = 1;
+    this.hostDim = getDimensionsForState(target);
+
+    if (this.mn) {
+      if (prevMode === "collapse" && target && this.mn.dataset.s !== target) {
+        this.mn.dataset.s = target;
+      }
+      this.mn.style.transform = "translateZ(0)";
+      this.mn.classList.remove("is-morphing");
+      this.clearAllAnimatedStyles();
+      if (typeof updateNotchShellSvg === "function") updateNotchShellSvg(target);
+    }
+
+    if (prevMode === "collapse") {
+      syncNotchBounds(target);
+      if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
+    }
+    if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+
+    const cbs = this.settledQueue.splice(0);
+    for (const cb of cbs) {
+      try {
+        cb();
+      } catch (_) {}
+    }
+  }
+
+  transitionTo(targetState, slideDir = 0) {
+    if (!this.mn) return;
+    if (!this.initialized) {
+      this.initialized = true;
+      this.mode = "idle";
+      this.curSx = 1;
+      this.curSy = 1;
+      this.targetState = targetState;
+      this.hostDim = getDimensionsForState(targetState);
+      this.mn.dataset.s = targetState;
+      this.mn.style.transform = "translateZ(0)";
+      this.mn.classList.remove("is-morphing");
+      this.clearAllAnimatedStyles();
+      if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
+      syncNotchBounds(targetState);
+      if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+      return;
+    }
+
+    this.settledQueue.length = 0;
+
+    const curDomState = this.mn.dataset.s || "both";
+    const curHostDim = this.hostDim || getDimensionsForState(curDomState);
+    const curVisualW = curHostDim.w * this.curSx;
+    const curVisualH = curHostDim.h * this.curSy;
+    const curLogical = this.getLogicalState();
+    const curLogicalDim = getDimensionsForState(curLogical);
+    const targetDim = getDimensionsForState(targetState);
+
+    this.stopRaf();
+
+    const reduced = isMotionReduced();
+
+    // 1. Collapse (expanded -> collapsed): giữ mn.dataset.s ở trang mở rộng trong suốt quá trình thu gọn
+    if (curLogicalDim.exp && !targetDim.exp) {
+      const expLayer = this.getLayer(curDomState);
+      const hdrLayers = ALL_PAGES.includes(curDomState) ? this.getHeaderLayers() : [];
+      const startOp =
+        expLayer && expLayer.style.opacity !== ""
+          ? Math.max(0, Math.min(1, parseFloat(expLayer.style.opacity)))
+          : 1;
+
+      this.clearLayerStyles(expLayer);
+      this.mode = "collapse";
+      this.fromState = curDomState;
+      this.targetState = targetState;
+      this.hostDim = curHostDim;
+      isExpanded = false;
+
+      const endSx = reduced ? 1 : targetDim.w / curHostDim.w;
+      const endSy = reduced ? 1 : targetDim.h / curHostDim.h;
+      const startSx = reduced ? 1 : this.curSx;
+      const startSy = reduced ? 1 : this.curSy;
+      const fullRange = Math.max(0.01, 1 - endSy);
+      const progressLeft = reduced ? 1 : Math.max(0.15, Math.min(1, (startSy - endSy) / fullRange));
+      const dur = reduced
+        ? MOTION_REDUCED_MS
+        : Math.max(40, Math.round(getMotionMs("collapse") * progressLeft));
+      const fadeDur = reduced ? dur : Math.max(Math.min(dur, 95), Math.round(dur * 0.45));
+
+      if (!reduced) {
+        this.mn.classList.add("is-morphing");
+      } else {
+        this.mn.classList.remove("is-morphing");
+        this.mn.style.transform = "translateZ(0)";
+      }
+
+      if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+
+      let collapseBoundsSent = false;
+      const startTime = performance.now();
+      const step = (now) => {
+        const elapsed = now - startTime;
+        const t = Math.min(1, elapsed / dur);
+        const e = easeOutMotion(t);
+
+        if (!reduced) {
+          this.curSx = startSx + (endSx - startSx) * e;
+          this.curSy = startSy + (endSy - startSy) * e;
+          this.mn.style.transform = `translateZ(0) scale(${this.curSx.toFixed(4)}, ${this.curSy.toFixed(4)})`;
+        }
+
+        const fadeP = Math.min(1, elapsed / Math.max(1, fadeDur));
+        const op = Math.max(0, startOp * (1 - fadeP));
+        if (expLayer) expLayer.style.opacity = op.toFixed(3);
+        for (const hl of hdrLayers) hl.style.opacity = op.toFixed(3);
+
+        if (!collapseBoundsSent && (t >= 0.78 || reduced)) {
+          collapseBoundsSent = true;
+          const cu = getEffectiveScale();
+          sendNotchBounds(targetDim.w * cu, targetDim.h * cu, targetDim.exp, cu);
+        }
+
+        if (t >= 1) {
+          this.settle();
+          return;
+        }
+        this.rafId = requestAnimationFrame(step);
+      };
+      this.rafId = requestAnimationFrame(step);
+      return;
+    }
+
+    // 2. Open (collapsed -> expanded, hoặc đảo chiều mượt khi đang thu gọn dở)
+    if ((!curLogicalDim.exp && targetDim.exp) || (curDomState === targetState && this.curSy < 0.999 && targetDim.exp)) {
+      const wasCollapsingSameHost = curDomState === targetState && this.curSy < 0.999;
+      const toLayer = this.getLayer(targetState);
+      const hdrLayers = ALL_PAGES.includes(targetState) ? this.getHeaderLayers() : [];
+      const startOp =
+        wasCollapsingSameHost && toLayer && toLayer.style.opacity !== ""
+          ? Math.max(0, Math.min(1, parseFloat(toLayer.style.opacity)))
+          : 0;
+      const startTy = reduced ? 0 : (wasCollapsingSameHost ? parseLayerTranslate(toLayer).y : -6);
+
+      this.clearLayerStyles(wasCollapsingSameHost ? toLayer : null);
+      this.mode = "open";
+      this.fromState = curLogical;
+      this.targetState = targetState;
+      this.hostDim = targetDim;
+
+      if (this.mn.dataset.s !== targetState) {
+        this.mn.dataset.s = targetState;
+      }
+      if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
+      syncNotchBounds(targetState);
+
+      const startSx = reduced ? 1 : curVisualW / targetDim.w;
+      const startSy = reduced ? 1 : curVisualH / targetDim.h;
+      const refDim = getDimensionsForState(curLogicalDim.exp ? getClosedState() : curLogical);
+      const baseRatioY = Math.min(0.95, refDim.h / targetDim.h);
+      const curP = reduced
+        ? 0
+        : Math.max(0, Math.min(1, (startSy - baseRatioY) / Math.max(0.01, 1 - baseRatioY)));
+      const dur = reduced
+        ? MOTION_REDUCED_MS
+        : Math.max(50, Math.round(getMotionMs("open") * (1 - curP)));
+
+      this.curSx = startSx;
+      this.curSy = startSy;
+      if (!reduced) {
+        this.mn.classList.add("is-morphing");
+        this.mn.style.transform = `translateZ(0) scale(${startSx.toFixed(4)}, ${startSy.toFixed(4)})`;
+      } else {
+        this.mn.classList.remove("is-morphing");
+        this.mn.style.transform = "translateZ(0)";
+      }
+
+      if (toLayer) {
+        toLayer.style.opacity = startOp.toFixed(3);
+        toLayer.style.transform = `translate3d(0, ${startTy.toFixed(2)}px, 0)`;
+      }
+      for (const hl of hdrLayers) {
+        hl.style.opacity = startOp.toFixed(3);
+      }
+
+      if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+
+      const startTime = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - startTime) / Math.max(1, dur));
+        if (!reduced) {
+          const es = easeOutSpring(t);
+          this.curSx = startSx + (1 - startSx) * es;
+          this.curSy = startSy + (1 - startSy) * es;
+          this.mn.style.transform = `translateZ(0) scale(${this.curSx.toFixed(4)}, ${this.curSy.toFixed(4)})`;
+        }
+
+        const fadeP = easeOutMotion(Math.min(1, t / 0.85));
+        const op = startOp + (1 - startOp) * fadeP;
+        const ty = reduced ? 0 : startTy * (1 - fadeP);
+        if (toLayer) {
+          toLayer.style.opacity = op.toFixed(3);
+          toLayer.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0)`;
+        }
+        for (const hl of hdrLayers) {
+          hl.style.opacity = op.toFixed(3);
+        }
+
+        if (t >= 1) {
+          this.settle();
+          return;
+        }
+        this.rafId = requestAnimationFrame(step);
+      };
+      this.rafId = requestAnimationFrame(step);
+      return;
+    }
+
+    // 3. Page Switch / Same-Side State Crossfade (expandedA -> expandedB hoặc collapsedA <-> collapsedB)
+    const fromLayer = curDomState !== targetState ? this.getLayer(curDomState) : null;
+    const toLayer = this.getLayer(targetState);
+    const dir = !reduced && slideDir !== 0 ? (slideDir > 0 ? 1 : -1) : 0;
+    const startFromOp = fromLayer ? parseLayerOpacity(fromLayer, 1) : 1;
+    const startFromX = fromLayer ? parseLayerTranslate(fromLayer).x : 0;
+    const toWasActive = Boolean(
+      toLayer && (toLayer.classList.contains("ly-leaving") || toLayer.style.opacity !== "")
+    );
+    const startToOp = toWasActive ? parseLayerOpacity(toLayer, 0) : 0;
+    const startToX = toWasActive ? parseLayerTranslate(toLayer).x : (dir ? dir * 14 : 0);
+
+    this.clearLayerStyles(fromLayer);
+
+    if (fromLayer) {
+      fromLayer.classList.add("ly-leaving");
+      fromLayer.style.opacity = startFromOp.toFixed(3);
+      fromLayer.style.transform = `translate3d(${startFromX.toFixed(2)}px, 0, 0)`;
+    }
+
+    this.mode = "page";
+    this.fromState = curDomState;
+    this.targetState = targetState;
+    this.hostDim = targetDim;
+
+    this.mn.dataset.s = targetState;
+    if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
+    syncNotchBounds(targetState);
+
+    const isPeekTransition = PEEK_STATES.has(curDomState) || PEEK_STATES.has(targetState);
+    const returningFromPeekToPill =
+      !reduced && PEEK_STATES.has(curDomState) && COLLAPSED_PILL_STATES.has(targetState);
+    const enteringPeekFromPill =
+      !reduced && COLLAPSED_PILL_STATES.has(curDomState) && PEEK_STATES.has(targetState);
+
+    const sizeDiffers =
+      !reduced && (Math.abs(curVisualW - targetDim.w) > 1 || Math.abs(curVisualH - targetDim.h) > 1);
+    const startSx = sizeDiffers ? curVisualW / targetDim.w : 1;
+    const startSy = sizeDiffers ? curVisualH / targetDim.h : 1;
+    const dur = getMotionMs(isPeekTransition ? "peek" : "page");
+
+    this.curSx = startSx;
+    this.curSy = startSy;
+    if (sizeDiffers) {
+      this.mn.classList.add("is-morphing");
+      this.mn.style.transform = `translateZ(0) scale(${startSx.toFixed(4)}, ${startSy.toFixed(4)})`;
+    } else {
+      this.mn.classList.remove("is-morphing");
+      this.mn.style.transform = "translateZ(0)";
+    }
+
+    if (toLayer) {
+      toLayer.style.opacity = startToOp.toFixed(3);
+      if (returningFromPeekToPill && sizeDiffers) {
+        const invSx = 1.04 / Math.max(0.1, startSx);
+        const invSy = 1.04 / Math.max(0.1, startSy);
+        toLayer.style.transform = `scale(${invSx.toFixed(4)}, ${invSy.toFixed(4)})`;
+      } else {
+        toLayer.style.transform = dir ? `translate3d(${startToX.toFixed(2)}px, 0, 0)` : "translate3d(0, 0, 0)";
+      }
+    }
+    if (fromLayer && enteringPeekFromPill && sizeDiffers) {
+      const invSx = 1 / Math.max(0.1, startSx);
+      const invSy = 1 / Math.max(0.1, startSy);
+      fromLayer.style.transform = `scale(${invSx.toFixed(4)}, ${invSy.toFixed(4)})`;
+    }
+
+    if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+
+    const startTime = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - startTime) / Math.max(1, dur));
+      const e = easeOutMotion(t);
+
+      if (sizeDiffers) {
+        const es = easeOutSpring(t);
+        this.curSx = startSx + (1 - startSx) * es;
+        this.curSy = startSy + (1 - startSy) * es;
+        this.mn.style.transform = `translateZ(0) scale(${this.curSx.toFixed(4)}, ${this.curSy.toFixed(4)})`;
+      }
+
+      if (fromLayer) {
+        if (enteringPeekFromPill || returningFromPeekToPill) {
+          const quickFade = Math.min(1, t / 0.4);
+          fromLayer.style.opacity = (startFromOp * (1 - quickFade)).toFixed(3);
+          if (enteringPeekFromPill && sizeDiffers) {
+            const invSx = 1 / Math.max(0.1, this.curSx);
+            const invSy = 1 / Math.max(0.1, this.curSy);
+            fromLayer.style.transform = `scale(${invSx.toFixed(4)}, ${invSy.toFixed(4)})`;
+          }
+        } else {
+          fromLayer.style.opacity = (startFromOp * (1 - e)).toFixed(3);
+          if (dir) {
+            const fx = startFromX + (-dir * 14 - startFromX) * e;
+            fromLayer.style.transform = `translate3d(${fx.toFixed(2)}px, 0, 0)`;
+          }
+        }
+      }
+      if (toLayer) {
+        toLayer.style.opacity = (startToOp + (1 - startToOp) * e).toFixed(3);
+        if (returningFromPeekToPill && sizeDiffers) {
+          const gentle = 1 + 0.04 * (1 - e);
+          const invSx = gentle / Math.max(0.1, this.curSx);
+          const invSy = gentle / Math.max(0.1, this.curSy);
+          toLayer.style.transform = `scale(${invSx.toFixed(4)}, ${invSy.toFixed(4)})`;
+        } else if (dir) {
+          const tx = startToX * (1 - e);
+          toLayer.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
+        }
+      }
+
+      if (t >= 1) {
+        this.settle();
+        return;
+      }
+      this.rafId = requestAnimationFrame(step);
+    };
+    this.rafId = requestAnimationFrame(step);
+  }
+}
+
+motion = new IslandMotionController(mn);
+
+function isPeekActive() {
+  const logical = motion?.getLogicalState?.() || mn?.dataset.s;
+  return (
+    peekActiveUntil > performance.now() ||
+    mn?.dataset.s === "bt" ||
+    mn?.dataset.s === "charge" ||
+    logical === "bt" ||
+    logical === "charge"
+  );
+}
+
+function renderPageByName(page, force = true) {
+  if (page === "music" || page === "lyrics") {
+    if (typeof renderMediaUI === "function") renderMediaUI(force);
+    if (typeof updateMediaProgressUI === "function") updateMediaProgressUI();
+    pageDirty[page] = false;
+    pageRendered[page] = true;
+    return;
+  }
+  if (page === "today" && typeof renderTodayPage === "function") {
+    renderTodayPage(force);
+  } else if (page === "weather" && typeof renderWeatherPage === "function") {
+    renderWeatherPage(force);
+  } else if (page === "widgets" && typeof renderWidgetsPage === "function") {
+    renderWidgetsPage(force);
+  } else if (page === "prayer" && typeof renderPrayerPage === "function") {
+    renderPrayerPage(force);
+  } else if (page === "water" && typeof renderWaterUI === "function") {
+    renderWaterUI(pendingWaterToast, force);
+    pendingWaterToast = "";
+  } else if (page === "todo" && typeof renderTodo === "function") {
+    renderTodo(force);
+  } else if (page === "shelf") {
+    if (typeof renderShelf === "function") renderShelf(force);
+    if (settings.clipboard !== false && typeof renderClipboardList === "function") {
+      renderClipboardList(force);
+    }
+  }
+}
+
+function cancelStartupPrewarm() {
+  if (startupPrewarmTimer !== null) {
+    clearTimeout(startupPrewarmTimer);
+    startupPrewarmTimer = null;
+  }
+  if (startupPrewarmIdle !== null) {
+    if (startupPrewarmIdleIsIdle && typeof cancelIdleCallback === "function") {
+      cancelIdleCallback(startupPrewarmIdle);
+    } else {
+      clearTimeout(startupPrewarmIdle);
+    }
+    startupPrewarmIdle = null;
+    startupPrewarmIdleIsIdle = false;
+  }
+}
+
+function getPagesToPrewarm() {
+  const active = getActivePages().filter((p) => Object.prototype.hasOwnProperty.call(pageDirty, p));
+  if (settings.lyrics !== false && active.includes("music") && !active.includes("lyrics")) {
+    active.push("lyrics");
+  }
+  return active;
+}
+
+function scheduleStartupPrewarmActivePages(initialDelayMs = 450) {
+  cancelStartupPrewarm();
+  if (isExpanded || document.hidden || isFullscreenHidden) return;
+  const pending = getPagesToPrewarm().filter((p) => !pageRendered[p]);
+  if (pending.length === 0) return;
+
+  const scheduleNext = () => {
+    startupPrewarmIdle = null;
+    startupPrewarmIdleIsIdle = false;
+    if (isExpanded || document.hidden || isFullscreenHidden || motion?.isAnimating?.()) return;
+    const nextPage = getPagesToPrewarm().find((p) => !pageRendered[p]);
+    if (!nextPage) return;
+
+    const runStep = () => {
+      startupPrewarmIdle = null;
+      startupPrewarmIdleIsIdle = false;
+      if (isExpanded || document.hidden || isFullscreenHidden || motion?.isAnimating?.()) return;
+      if (!pageRendered[nextPage]) {
+        renderPageByName(nextPage, true);
+      }
+      scheduleNext();
+    };
+
+    if (typeof requestIdleCallback === "function") {
+      startupPrewarmIdleIsIdle = true;
+      startupPrewarmIdle = requestIdleCallback(runStep, { timeout: 600 });
+    } else {
+      startupPrewarmIdleIsIdle = false;
+      startupPrewarmIdle = setTimeout(runStep, 65);
+    }
+  };
+
+  startupPrewarmTimer = setTimeout(() => {
+    startupPrewarmTimer = null;
+    scheduleNext();
+  }, initialDelayMs);
+}
+
+function cancelPrewarmCurrentPage() {
+  cancelStartupPrewarm();
+  if (prewarmHandle !== null) {
+    if (prewarmIsIdle && typeof cancelIdleCallback === "function") {
+      cancelIdleCallback(prewarmHandle);
+    } else {
+      clearTimeout(prewarmHandle);
+    }
+    prewarmHandle = null;
+    prewarmIsIdle = false;
+  }
+}
+
+function schedulePrewarmCurrentPage() {
+  if (isExpanded || document.hidden || isFullscreenHidden) return;
+  const p = currentPage;
+  if (!Object.prototype.hasOwnProperty.call(pageDirty, p)) return;
+  if (!pageDirty[p] && pageRendered[p]) return;
+  if (prewarmHandle !== null) return;
+
+  const run = () => {
+    prewarmHandle = null;
+    prewarmIsIdle = false;
+    if (isExpanded || document.hidden || isFullscreenHidden || motion?.isAnimating?.()) return;
+    const target = currentPage;
+    if (Object.prototype.hasOwnProperty.call(pageDirty, target) && (pageDirty[target] || !pageRendered[target])) {
+      renderPageByName(target, true);
+    }
+  };
+
+  if (typeof requestIdleCallback === "function") {
+    prewarmIsIdle = true;
+    prewarmHandle = requestIdleCallback(run, { timeout: 400 });
+  } else {
+    prewarmIsIdle = false;
+    prewarmHandle = setTimeout(run, 150);
+  }
+}
+
+function markPageDirty(page) {
+  if (!Object.prototype.hasOwnProperty.call(pageDirty, page)) return;
+  pageDirty[page] = true;
+  if (isExpanded && mn?.dataset.s === page && !motion?.isAnimating?.()) {
+    renderPageByName(page, true);
+  } else if (!isExpanded && page === currentPage) {
+    schedulePrewarmCurrentPage();
+  }
+}
+
+function markAllPagesDirty() {
+  for (const key of Object.keys(pageDirty)) {
+    pageDirty[key] = true;
+  }
+  const active = mn?.dataset.s;
+  if (isExpanded && active && Object.prototype.hasOwnProperty.call(pageDirty, active) && !motion?.isAnimating?.()) {
+    renderPageByName(active, true);
+  } else if (!isExpanded) {
+    schedulePrewarmCurrentPage();
+  }
 }
 
 function showState(s, slideDir = 0) {
-  const prev = mn.dataset.s;
-  if (prev === s && slideDir === 0) return;
+  const logical = motion ? motion.getLogicalState() : mn.dataset.s;
+  if (logical === s && slideDir === 0 && !motion?.isCollapsing?.()) return;
 
-  // Xóa sạch class hiệu ứng trượt trên toàn bộ các lớp để không bao giờ bị đè lớp
-  document.querySelectorAll(".ly").forEach((el) => {
-    el.classList.remove("slide-next", "slide-prev");
-  });
-
-  if (slideDir !== 0 && PAGE_LAYER_MAP[s]) {
-    const targetLayer = document.querySelector(PAGE_LAYER_MAP[s]);
-    if (targetLayer) {
-      targetLayer.classList.add(slideDir > 0 ? "slide-next" : "slide-prev");
+  if (s === "shelf") {
+    cancelReleaseShelfClipboardImageDom();
+    if (!pageRendered.shelf) {
+      renderPageByName("shelf", true);
     }
+  } else {
+    shStop();
+    scheduleReleaseShelfClipboardImageDom(15000);
   }
 
-  mn.dataset.s = s;
-  if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
-  syncNotchBounds(s);
-
-  if (prev && prev !== s && !settings.reduceEffects && !settings.fastAnim) {
-    const prevDim = getDimensionsForState(prev);
-    const nextDim = getDimensionsForState(s);
-    const shouldPop =
-      s === "capsule" ||
-      prev === "capsule" ||
-      s === "bt" ||
-      s === "charge" ||
-      prevDim.exp !== nextDim.exp;
-    if (shouldPop && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-      mn.classList.remove("u459-pop");
-      clearTimeout(u459PopTimer);
-      requestAnimationFrame(() => {
-        if (!mn) return;
-        mn.classList.add("u459-pop");
-        u459PopTimer = setTimeout(() => {
-          mn?.classList.remove("u459-pop");
-        }, 460);
-      });
-    }
-  }
-
-  if (s === "music" || s === "lyrics" || s === "mini-lyrics") {
-    updateMediaProgressUI();
-    if (s === "music" || s === "lyrics") {
-      requestAnimationFrame(() => renderMediaUI());
-    }
-    if (s === "lyrics") {
-      requestAnimationFrame(() => syncLyricsScroll(mediaState.pos, true));
-    } else if (s === "mini-lyrics") {
-      lastMiniLyrText = "";
-      syncLyricsScroll(mediaState.pos, true);
-    }
-  }
-  if (s === "water" && prev !== "water") {
-    updateWaterStatusLine();
-    requestAnimationFrame(animateWaterChart);
-  }
   if (s === "today") {
     unreadNotifCount = 0;
     document.getElementById("hdrNotifDot")?.classList.remove("show");
-    renderTodayPage();
+    if (!pageRendered.today) renderTodayPage(true);
+  } else if (s === "weather") {
+    if (!pageRendered.weather && typeof renderWeatherPage === "function") renderWeatherPage(true);
+  } else if (s === "widgets") {
+    if (!pageRendered.widgets) renderWidgetsPage(true);
+  } else if (s === "prayer") {
+    if (!pageRendered.prayer) renderPrayerPage(true);
+  } else if (s === "todo") {
+    if (!pageRendered.todo) renderTodo(true);
+  } else if (s === "water") {
+    if (!pageRendered.water) {
+      renderWaterUI(pendingWaterToast, true);
+      pendingWaterToast = "";
+    } else {
+      updateWaterStatusLine();
+    }
+  } else if (s === "music" || s === "lyrics") {
+    if (!pageRendered[s]) renderMediaUI(true);
+    updateMediaProgressUI();
+  } else if (s === "mini-lyrics") {
+    updateMediaProgressUI();
+    lastMiniLyrText = "";
   }
-  if (s === "weather") {
-    if (typeof renderWeatherPage === "function") renderWeatherPage();
-    if (typeof fetchWeatherLive === "function") fetchWeatherLive(false);
-  }
-  if (s === "widgets") {
-    renderWidgetsPage();
-  }
-  if (s === "prayer") {
-    renderPrayerPage();
-  }
-  if (s !== "shelf") {
-    shStop();
+
+  motion.transitionTo(s, slideDir);
+
+  if (s === "music" || s === "lyrics") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s !== s) return;
+      if (pageDirty[s] || !pageRendered[s]) {
+        renderMediaUI(true);
+      } else if (typeof measureAllVisibleSmartScrollTexts === "function") {
+        measureAllVisibleSmartScrollTexts();
+      }
+      if (s === "lyrics") {
+        syncLyricsScroll(mediaState.pos, true);
+        if (parsedLyrics.length === 0 && mediaState.hasSession && mediaState.title) {
+          fetchLyricsForCurrentSong(mediaState.title, mediaState.artist);
+        }
+      }
+    });
+  } else if (s === "mini-lyrics") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s === "mini-lyrics") {
+        syncLyricsScroll(mediaState.pos, true);
+      }
+    });
+  } else if (s === "water") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s !== "water") return;
+      if (pageDirty.water) {
+        renderWaterUI(pendingWaterToast, true);
+        pendingWaterToast = "";
+      }
+      animateWaterChart();
+    });
+  } else if (s === "today") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s === "today" && pageDirty.today) {
+        renderTodayPage(true);
+      }
+    });
+  } else if (s === "weather") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s !== "weather") return;
+      if (pageDirty.weather && typeof renderWeatherPage === "function") {
+        renderWeatherPage(true);
+      }
+      if (typeof fetchWeatherLive === "function") {
+        fetchWeatherLive(false);
+      }
+    });
+  } else if (s === "widgets") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s === "widgets" && pageDirty.widgets) {
+        renderWidgetsPage(true);
+      }
+    });
+  } else if (s === "prayer") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s === "prayer" && pageDirty.prayer) {
+        renderPrayerPage(true);
+      }
+    });
+  } else if (s === "todo") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s === "todo" && pageDirty.todo) {
+        renderTodo(true);
+      }
+    });
+  } else if (s === "shelf") {
+    motion.onSettled(() => {
+      if (mn?.dataset.s !== "shelf") return;
+      if (settings.clipboard === false) {
+        clipboardImages = [];
+        releaseShelfClipboardImageDom();
+      } else if (pageDirty.shelf) {
+        renderPageByName("shelf", true);
+        if (shelfActiveTab === "clip") renderClipboardImagesShelf();
+      } else if (shelfActiveTab === "clip") {
+        renderClipboardImagesShelf();
+      }
+    });
   }
 }
 
 let lastExpandAt = 0;
 
 function cancelHoverCloseTimer() {
+  hoverSeq++;
   if (hoverCloseTimer !== null) {
     clearTimeout(hoverCloseTimer);
     hoverCloseTimer = null;
@@ -1440,7 +2322,7 @@ function cancelHoverOpenTimer() {
 }
 
 function scheduleHoverOpen() {
-  if (settings.openMode !== "hover" || isExpanded) return;
+  if (settings.openMode !== "hover" || (isExpanded && !motion?.isCollapsing?.())) return;
   const delay = getHoverOpenDelayMs();
   if (delay <= 0) {
     cancelHoverOpenTimer();
@@ -1450,16 +2332,21 @@ function scheduleHoverOpen() {
   if (hoverOpenTimer !== null) return;
   hoverOpenTimer = setTimeout(() => {
     hoverOpenTimer = null;
-    if (!isExpanded && settings.openMode === "hover" && (isDomMouseInside || prevCursorInside)) {
+    if ((!isExpanded || motion?.isCollapsing?.()) && settings.openMode === "hover" && (isDomMouseInside || prevCursorInside) && !suppressedHoverReopenUntilExit) {
       openNotch(currentPage);
     }
   }, delay);
 }
 
 function openNotch(targetPage) {
+  cancelPrewarmCurrentPage();
+  cancelReleaseShelfClipboardImageDom();
+  suppressedHoverReopenUntilExit = false;
   cancelHoverOpenTimer();
   cancelHoverCloseTimer();
   clearTimeout(peekReturnTimer);
+  peekReturnTimer = null;
+  peekActiveUntil = 0;
   lastExpandAt = performance.now();
   const activePages = getActivePages();
   let page = targetPage || currentPage || "music";
@@ -1485,8 +2372,15 @@ function openNotch(targetPage) {
 function collapseNotch(force = false) {
   if (isAiResizing && !force) return;
   if (isPinned && !force) return;
+  const wasCursorInside = prevCursorInside || isDomMouseInside;
   cancelHoverOpenTimer();
   cancelHoverCloseTimer();
+  clearTimeout(peekReturnTimer);
+  peekReturnTimer = null;
+  peekActiveUntil = 0;
+  if (wasCursorInside) {
+    suppressedHoverReopenUntilExit = true;
+  }
   isDomMouseInside = false;
   prevCursorInside = false;
   hoverCollapseRetries = 0;
@@ -1501,10 +2395,10 @@ function collapseNotch(force = false) {
   if (todoBox) todoBox.style.display = "none";
   shelfLayer?.classList.remove("hover");
   shSetHot(false);
+  scheduleReleaseShelfClipboardImageDom(15000);
   hdrPetBubble?.classList.remove("show");
   const closedState = getClosedState();
   showState(closedState, 0);
-  syncNotchBounds(closedState);
 }
 
 function getHoverCloseDelayMs() {
@@ -1514,11 +2408,12 @@ function getHoverCloseDelayMs() {
 
 function scheduleSafeHoverCollapse(delayMs = getHoverCloseDelayMs()) {
   cancelHoverCloseTimer();
+  const token = hoverSeq;
   hoverCloseTimer = setTimeout(async () => {
     hoverCloseTimer = null;
-    if (isAiResizing) return;
-    if (!isExpanded || isPinned || prevFileDragHover) return;
-    if (performance.now() - lastExpandAt < 340) {
+    if (token !== hoverSeq || isAiResizing) return;
+    if (!isExpanded || isPinned || prevFileDragHover || isDomMouseInside) return;
+    if (performance.now() - lastExpandAt < getMotionMs("open") + 60) {
       scheduleSafeHoverCollapse(180);
       return;
     }
@@ -1532,14 +2427,10 @@ function scheduleSafeHoverCollapse(delayMs = getHoverCloseDelayMs()) {
         hw && hw.cursor_inside && (!hw.hovered_notch || hw.hovered_notch === myWindowLabel)
       );
     } catch (_) {}
-    if (isAiResizing || !isExpanded || isPinned || prevFileDragHover) return;
-    if (osInside && !isDomMouseInside && hoverCollapseRetries < 4) {
+    if (token !== hoverSeq || isAiResizing || !isExpanded || isPinned || prevFileDragHover || isDomMouseInside) return;
+    if (osInside && hoverCollapseRetries < 4) {
       hoverCollapseRetries++;
       scheduleSafeHoverCollapse(260);
-      return;
-    }
-    if (osInside && isDomMouseInside) {
-      hoverCollapseRetries = 0;
       return;
     }
     isDomMouseInside = false;
@@ -1553,11 +2444,13 @@ function scheduleSafeHoverCollapse(delayMs = getHoverCloseDelayMs()) {
 mn.addEventListener("mouseenter", () => {
   isDomMouseInside = true;
   hoverCollapseRetries = 0;
+  suppressedHoverReopenUntilExit = false;
   cancelHoverCloseTimer();
-  if (settings.openMode === "hover" && !isExpanded) {
+  if (settings.openMode === "hover" && (!isExpanded || motion?.isCollapsing?.())) {
     scheduleHoverOpen();
   }
   idleTicks = 0;
+  if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
   // Giữ nguyên biểu cảm đang thử / đang phát nhạc / đang chạy Pomodoro; chỉ vẫy chào nhẹ khi đang rảnh
   if (!activeTempMood && !mediaState.playing && !pomoRunning) {
     triggerPetExpression("happy", getActivePetProfile().loveEmote, "", 1100);
@@ -1582,8 +2475,10 @@ mn.addEventListener("pointerdown", () => {
 mn.addEventListener("mouseleave", () => {
   isDomMouseInside = false;
   hoverCollapseRetries = 0;
+  suppressedHoverReopenUntilExit = false;
   cancelHoverOpenTimer();
   cancelHoverCloseTimer();
+  if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
   if (isExpanded && !isPinned && !prevFileDragHover) {
     scheduleSafeHoverCollapse(getHoverCloseDelayMs());
   }
@@ -1599,10 +2494,23 @@ let prevCapsSeq = 0;
 let prevVolSeq = 0;
 let prevLangSeq = 0;
 let prevBatteryPct = 255;
+let hwTickSeeded = false;
 
 async function processHardwareTick(hw) {
   if (!hw) return;
   try {
+    if (!hwTickSeeded && myWindowLabel !== "main") {
+      hwTickSeeded = true;
+      prevDropSeq = hw.drop_seq;
+      prevOutsideClickSeq = hw.outside_click_seq;
+      prevAcSeq = hw.ac_changed_seq;
+      prevCapsSeq = hw.caps_changed_seq;
+      prevVolSeq = hw.vol_seq;
+      prevLangSeq = hw.lang_seq;
+      prevBatteryPct = hw.battery_pct;
+    } else {
+      hwTickSeeded = true;
+    }
     // 1. Chỉ tự động chuyển sang Khay tệp khi người dùng thực sự kéo TỆP từ Windows vào tai thỏ
     const isDragOnMe = hw.file_drag_hover && (hw.hovered_notch ? hw.hovered_notch === myWindowLabel : myWindowLabel === "main");
     if (isDragOnMe !== prevFileDragHover) {
@@ -1619,48 +2527,56 @@ async function processHardwareTick(hw) {
       }
     }
 
-    // 2. Khi người dùng thả tệp từ Windows Explorer vào tai thỏ
+    // 2. Khi người dùng thả tệp từ Windows Explorer vào tai thỏ (chỉ màn hình được thả mới nhận tệp)
     if (hw.drop_seq !== prevDropSeq) {
       prevDropSeq = hw.drop_seq;
-      const files = await invoke("take_dropped_files");
-      if (Array.isArray(files) && files.length > 0) {
-        if (mn.dataset.s === "ai") {
-          for (const f of files) {
-            try {
-              const res = await invoke("read_file_for_ai", { path: f.path });
-              if (res) {
-                aiAttachments.push({
-                  type: res.is_image ? "image" : "file",
-                  name: res.name,
-                  size: res.size_str,
-                  dataUrl: res.is_image ? res.data : undefined,
-                  textContent: res.is_image ? undefined : res.data
-                });
-              }
-            } catch (_) {}
+      const isDropOnMe = hw.hovered_notch ? hw.hovered_notch === myWindowLabel : myWindowLabel === "main";
+      if (isDropOnMe) {
+        const files = await invoke("take_dropped_files");
+        if (Array.isArray(files) && files.length > 0) {
+          if (mn.dataset.s === "ai") {
+            for (const f of files) {
+              try {
+                const res = await invoke("read_file_for_ai", { path: f.path });
+                if (res) {
+                  aiAttachments.push({
+                    type: res.is_image ? "image" : "file",
+                    name: res.name,
+                    size: res.size_str,
+                    dataUrl: res.is_image ? res.data : undefined,
+                    textContent: res.is_image ? undefined : res.data
+                  });
+                }
+              } catch (_) {}
+            }
+            renderAiAttachments();
+            showPetBubble(`Đã nhận ${files.length} tệp/ảnh vào AI`);
+          } else {
+            currentPage = "shelf";
+            openNotch("shelf");
+            shelfLayer?.classList.remove("hover");
+            files.forEach((f) => {
+              addShelfItem(f.name, f.path, f.size);
+            });
           }
-          renderAiAttachments();
-          showPetBubble(`Đã nhận ${files.length} tệp/ảnh vào AI`);
-        } else {
-          currentPage = "shelf";
-          openNotch("shelf");
-          shelfLayer?.classList.remove("hover");
-          files.forEach((f) => {
-            addShelfItem(f.name, f.path, f.size);
-          });
         }
       }
     }
 
     // 3. Đồng bộ khi chuột đi vào / rời khỏi vùng tai thỏ ở cấp hệ điều hành (cho đúng màn hình)
     const isHoveredOnMe = hw.cursor_inside && (hw.hovered_notch ? hw.hovered_notch === myWindowLabel : myWindowLabel === "main");
+    if (!isHoveredOnMe) {
+      suppressedHoverReopenUntilExit = false;
+    }
     if (isHoveredOnMe !== prevCursorInside) {
       prevCursorInside = isHoveredOnMe;
       if (isHoveredOnMe) {
-        isDomMouseInside = true;
-        cancelHoverCloseTimer();
-        if (settings.openMode === "hover" && !isExpanded) {
-          scheduleHoverOpen();
+        if (!suppressedHoverReopenUntilExit) {
+          isDomMouseInside = true;
+          cancelHoverCloseTimer();
+          if (settings.openMode === "hover" && (!isExpanded || motion?.isCollapsing?.())) {
+            scheduleHoverOpen();
+          }
         }
       } else {
         isDomMouseInside = false;
@@ -1677,7 +2593,7 @@ async function processHardwareTick(hw) {
       !isAiResizing &&
       !(hw.file_drag_hover && hw.hovered_notch === myWindowLabel) &&
       hoverCloseTimer === null &&
-      performance.now() - lastExpandAt > 350
+      performance.now() - lastExpandAt > getMotionMs("open") + 60
     ) {
       isDomMouseInside = false;
       scheduleSafeHoverCollapse(getHoverCloseDelayMs());
@@ -1826,6 +2742,7 @@ function updatePrivacyDotsUI(cam, mic, appName = "") {
 let targetAudioPeak = 0;
 let smoothAudioPeak = 0;
 let audioVisRaf = null;
+let lastAudioVisFrame = 0;
 let audioPeakPhase = 0;
 const visSpectrumPeaks = new Array(16).fill(0);
 const latestAudioBands = [0, 0, 0, 0, 0];
@@ -1939,9 +2856,53 @@ function drawMusicVisualizerCanvas(energy, phase) {
   }
 }
 
+function isVisualizerVisible() {
+  if (settings.audioVisualizer === false || settings.reduceEffects) return false;
+  if (document.hidden || isFullscreenHidden) return false;
+  if (isExpanded) {
+    return !!mediaState.playing || mn?.dataset.s === "music";
+  }
+  if (!mediaState.playing) return false;
+  const s = mn?.dataset.s;
+  if (s === "pet") {
+    const isMinimalPet = settings.petType === "aura" || !!settings.petMinimalFace;
+    return !settings.minimal && (!isMinimalPet || settings.petGlowColor !== "off");
+  }
+  if (s === "both" || s === "idle") {
+    return !settings.minimal;
+  }
+  if (s === "mini-lyrics") return true;
+  if (s === "capsule") {
+    return settings.capsuleLeft === "media" || settings.capsuleRight === "media";
+  }
+  return false;
+}
+
+function syncVisualizerDemand() {
+  const active = isVisualizerVisible();
+  if (active !== lastVisualizerDemand) {
+    lastVisualizerDemand = active;
+    invoke("set_visualizer_demand", { active }).catch(() => {});
+  }
+  if (!active) {
+    targetAudioPeak = 0;
+    smoothAudioPeak = 0;
+    if (audioVisRaf) {
+      cancelAnimationFrame(audioVisRaf);
+      audioVisRaf = null;
+    }
+    if (mn?.classList.contains("live-audio-peak")) {
+      mn.classList.remove("live-audio-peak");
+      mn.style.removeProperty("--pet-beat");
+    }
+    drawMusicVisualizerCanvas(0, audioPeakPhase);
+  }
+}
+
 function updateLiveAudioPeak(peakPct) {
-  const allowVis = settings.audioVisualizer !== false && !settings.reduceEffects && (mediaState.playing || peakPct > 4);
-  if (!allowVis || document.hidden || isFullscreenHidden) {
+  const visVisible = isVisualizerVisible();
+  const allowVis = visVisible && (mediaState.playing || peakPct > 4);
+  if (!allowVis) {
     targetAudioPeak = 0;
     if (mn.classList.contains("live-audio-peak")) {
       mn.classList.remove("live-audio-peak");
@@ -1959,16 +2920,27 @@ function updateLiveAudioPeak(peakPct) {
   }
 }
 
-function stepAudioVisualizerRAF() {
+function stepAudioVisualizerRAF(timestamp) {
   audioVisRaf = null;
-  if (settings.audioVisualizer === false || settings.reduceEffects || document.hidden || isFullscreenHidden) {
+  if (!isVisualizerVisible()) {
+    targetAudioPeak = 0;
+    smoothAudioPeak = 0;
     mn.classList.remove("live-audio-peak");
+    mn.style.removeProperty("--pet-beat");
     drawMusicVisualizerCanvas(0, audioPeakPhase);
     return;
   }
-  const rate = targetAudioPeak > smoothAudioPeak ? 0.42 : 0.16;
+  const interval = 1000 / (settings.perfMode === "eco" ? 15 : settings.perfMode === "ultra" ? 60 : 30);
+  const elapsed = lastAudioVisFrame ? timestamp - lastAudioVisFrame : interval;
+  if (elapsed < interval - 0.5) {
+    audioVisRaf = requestAnimationFrame(stepAudioVisualizerRAF);
+    return;
+  }
+  lastAudioVisFrame = timestamp;
+  const frameScale = Math.min(4, elapsed / (1000 / 60));
+  const rate = 1 - Math.pow(1 - (targetAudioPeak > smoothAudioPeak ? 0.42 : 0.16), frameScale);
   smoothAudioPeak += (targetAudioPeak - smoothAudioPeak) * rate;
-  audioPeakPhase += 0.24;
+  audioPeakPhase += 0.24 * frameScale;
 
   const base = Math.max(0.18, Math.min(1.0, 0.2 + smoothAudioPeak * 0.95));
   const hasRealBands = latestAudioBands.some((b) => b > 2);
@@ -2002,36 +2974,516 @@ async function pollHardwareTick() {
   } catch (_) {}
 }
 
+let pomoCompletingGuard = false;
+function checkPomoDeadline() {
+  if (!pomoRunning) return;
+  if (pomoEndEpochMs <= 0) {
+    pomoEndEpochMs = Date.now() + Math.max(0, pomoRemSec) * 1000;
+  }
+  const rem = Math.max(0, Math.round((pomoEndEpochMs - Date.now()) / 1000));
+  pomoRemSec = rem;
+  if (rem <= 0 && !pomoCompletingGuard) {
+    pomoCompletingGuard = true;
+    try {
+      onPomoCompleted();
+    } finally {
+      pomoCompletingGuard = false;
+    }
+  }
+}
+
+function fireWaterReminder() {
+  const bottleMl = Number(settings.waterBottle) || 250;
+  waterCountdownSec = (waterData.intervalMin || 30) * 60;
+  waterNextRemindAtMs = waterData.reminderOn ? Date.now() + waterCountdownSec * 1000 : 0;
+  waterData.nextRemindAtMs = waterNextRemindAtMs;
+  if (myWindowLabel === "main") {
+    playTone("water_alarm");
+    saveWaterState();
+  }
+  triggerPetExpression("thirsty", "water", `Khát quá! Uống +${bottleMl}ml nước nhé`, 3400);
+  updateWaterStatusLine(`Đến giờ uống +${bottleMl}ml nước rồi!`);
+
+  if (!isExpanded) {
+    setHudIcon("water");
+    document.getElementById("hudTitle").textContent = "Nhắc uống nước!";
+    document.getElementById("hudSub").textContent = `Chu kỳ ${waterData.intervalMin || 30} phút · Hãy uống ${bottleMl}ml`;
+    document.getElementById("hudRightVal").textContent = `+${bottleMl}ml`;
+    document.getElementById("hudRingArc").style.strokeDashoffset = "15";
+    triggerPeek("bt", 5000);
+  }
+}
+
+function checkWaterDeadline() {
+  if (!waterData.reminderOn) {
+    waterNextRemindAtMs = 0;
+    return;
+  }
+  if (waterNextRemindAtMs <= 0) {
+    waterNextRemindAtMs = Date.now() + Math.max(1, waterCountdownSec) * 1000;
+  }
+  const rem = Math.max(0, Math.round((waterNextRemindAtMs - Date.now()) / 1000));
+  waterCountdownSec = rem;
+  if (rem <= 0 && !document.hidden && !isFullscreenHidden) {
+    fireWaterReminder();
+  }
+}
+
+function stopPetBlink() {
+  if (petBlinkTimer) {
+    clearTimeout(petBlinkTimer);
+    petBlinkTimer = null;
+  }
+  if (petBlinkClearTimer) {
+    clearTimeout(petBlinkClearTimer);
+    petBlinkClearTimer = null;
+  }
+  mn?.classList.remove("is-blinking");
+}
+
+function schedulePetBlink() {
+  if (petBlinkTimer) return;
+  const delay = 3600 + Math.round(Math.random() * 1400);
+  petBlinkTimer = setTimeout(() => {
+    petBlinkTimer = null;
+    const reduced = !!(settings.reduceEffects || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    if (document.hidden || isFullscreenHidden || reduced || mascotEyes?.classList.contains("sleep")) {
+      mn?.classList.remove("is-blinking");
+      return;
+    }
+    if (mn) {
+      mn.classList.remove("is-blinking");
+      mn.classList.add("is-blinking");
+      clearTimeout(petBlinkClearTimer);
+      petBlinkClearTimer = setTimeout(() => {
+        petBlinkClearTimer = null;
+        mn?.classList.remove("is-blinking");
+        if (!document.hidden && !isFullscreenHidden) {
+          schedulePetBlink();
+        }
+      }, 220);
+    }
+  }, delay);
+}
+
+function syncMainTimersAndDemand() {
+  const hiddenOrFs = !!(document.hidden || isFullscreenHidden);
+  mn?.classList.toggle("is-hidden-fs", hiddenOrFs);
+
+  const idleRest =
+    !isExpanded &&
+    !isDomMouseInside &&
+    !mediaState.playing &&
+    !pomoRunning &&
+    !activeTempMood;
+  mn?.classList.toggle("is-idle-rest", idleRest);
+
+  const reduced = !!(settings.reduceEffects || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  const needBlink =
+    !hiddenOrFs &&
+    !reduced &&
+    !isExpanded &&
+    (mn?.dataset.s === "pet" || mn?.dataset.s === "both") &&
+    !mascotEyes?.classList.contains("sleep");
+  if (needBlink) {
+    schedulePetBlink();
+  } else {
+    stopPetBlink();
+  }
+
+  syncVisualizerDemand();
+
+  // 1. 200ms media progress interval: chỉ chạy khi đang phát & hiển thị (expanded hoặc mini-lyrics)
+  const needMediaProg =
+    !hiddenOrFs &&
+    !!mediaState.playing &&
+    (isExpanded || mn?.dataset.s === "mini-lyrics");
+  if (needMediaProg) {
+    if (!mediaProgressTimer) {
+      lastMediaTickMs = performance.now();
+      mediaProgressTimer = setInterval(() => {
+        const now = performance.now();
+        const dtSec = (now - lastMediaTickMs) / 1000;
+        lastMediaTickMs = now;
+        if (document.hidden || isFullscreenHidden) return;
+        if (mediaState.hasSession && mediaState.playing && dtSec > 0 && dtSec < 2.5) {
+          if (mediaState.dur <= 0 || mediaState.pos < mediaState.dur) {
+            mediaState.pos += dtSec;
+            if (mediaState.dur > 0 && mediaState.pos > mediaState.dur) {
+              mediaState.pos = mediaState.dur;
+            }
+          }
+          if (
+            (isExpanded && (mn.dataset.s === "music" || mn.dataset.s === "lyrics")) ||
+            mn.dataset.s === "mini-lyrics"
+          ) {
+            updateMediaProgressUI();
+          }
+        }
+      }, 200);
+    }
+  } else if (mediaProgressTimer) {
+    clearInterval(mediaProgressTimer);
+    mediaProgressTimer = null;
+  }
+
+  // 2. 500ms expanded watchdog: chỉ chạy khi isExpanded && !isPinned && !hiddenOrFs
+  const needWatchdog = !hiddenOrFs && isExpanded && !isPinned;
+  if (needWatchdog) {
+    if (!expandedWatchdogTimer) {
+      expandedWatchdogTimer = setInterval(() => {
+        if (
+          isExpanded &&
+          !isPinned &&
+          !isAiResizing &&
+          !prevFileDragHover &&
+          hoverCloseTimer === null &&
+          !document.hidden &&
+          !isFullscreenHidden &&
+          performance.now() - lastExpandAt > 500
+        ) {
+          pollHardwareTick();
+        }
+      }, 500);
+    }
+  } else if (expandedWatchdogTimer) {
+    clearInterval(expandedWatchdogTimer);
+    expandedWatchdogTimer = null;
+  }
+
+  // 3. 6000ms hardware poll (cửa sổ main)
+  const needHwPoll = myWindowLabel === "main" && !hiddenOrFs;
+  if (needHwPoll) {
+    if (!hwPollTimer) {
+      hwPollTimer = setInterval(pollHardwareTick, 6000);
+    }
+  } else if (hwPollTimer) {
+    clearInterval(hwPollTimer);
+    hwPollTimer = null;
+  }
+
+  // 4. 2800ms pet mood timer: tắt hoàn toàn khi idle > 6 hoặc hiddenOrFs
+  const needPetMood =
+    !hiddenOrFs &&
+    (isExpanded || !!mediaState.playing || !!pomoRunning || !!activeTempMood || idleTicks <= 6);
+  if (needPetMood) {
+    if (!petMoodTimer) {
+      petMoodTimer = setInterval(() => {
+        if (document.hidden || isFullscreenHidden) return;
+        if (idleTicks > 6 && !mediaState.playing && !pomoRunning && !isExpanded && !activeTempMood) {
+          syncMainTimersAndDemand();
+          return;
+        }
+        updatePetMood();
+
+        if (!isExpanded && idleTicks <= 5 && performance.now() - lastCursorTrackAt > 1800) {
+          const dx = ((Math.random() - 0.5) * 6.5).toFixed(1);
+          const dy = ((Math.random() - 0.5) * 2.8).toFixed(1);
+          const look = Math.random() < 0.5 ? `translate(${dx}px, ${dy}px)` : "translate(0px, 0px)";
+          const isDancingMood = mn.dataset.mood === "dancing";
+          if (mascotEyes && !isDancingMood) mascotEyes.style.transform = look;
+          if (miniPetFace && !isDancingMood) miniPetFace.style.transform = look;
+          if (hdrPetFace && !isDancingMood) hdrPetFace.style.transform = look;
+        } else if (idleTicks > 5) {
+          if (hdrPetFace && hdrPetFace.style.transform !== "translate(0px, 0px)") hdrPetFace.style.transform = "translate(0px, 0px)";
+          if (mascotEyes && mascotEyes.style.transform !== "translate(0px, 0px)") mascotEyes.style.transform = "translate(0px, 0px)";
+          if (miniPetFace && miniPetFace.style.transform !== "translate(0px, 0px)") miniPetFace.style.transform = "translate(0px, 0px)";
+        }
+      }, 2800);
+    }
+  } else if (petMoodTimer) {
+    clearInterval(petMoodTimer);
+    petMoodTimer = null;
+  }
+
+  // 5. 10000ms clock timer
+  if (!hiddenOrFs) {
+    if (!clockTimer) {
+      clockTimer = setInterval(updateClock, 10000);
+    }
+  } else if (clockTimer) {
+    clearInterval(clockTimer);
+    clockTimer = null;
+  }
+
+  // 6. 1000ms Pomodoro timer (1s khi trang pomo hiển thị; kiểm tra mốc phút khi thu gọn/ẩn)
+  if (pomoRunning) {
+    checkPomoDeadline();
+  }
+  if (pomoRunning) {
+    const needPomo1s = !hiddenOrFs && isExpanded && mn?.dataset.s === "pomo";
+    if (needPomo1s) {
+      if (pomoDeadlineTimer) {
+        clearTimeout(pomoDeadlineTimer);
+        pomoDeadlineTimer = null;
+      }
+      if (!pomoInterval) {
+        pomoInterval = setInterval(() => {
+          checkPomoDeadline();
+          if (pomoRunning) renderPomo();
+        }, 1000);
+      }
+    } else {
+      if (pomoInterval) {
+        clearInterval(pomoInterval);
+        pomoInterval = null;
+      }
+      if (!pomoDeadlineTimer) {
+        const waitMs = Math.min(60000, Math.max(500, pomoEndEpochMs - Date.now()));
+        pomoDeadlineTimer = setTimeout(() => {
+          pomoDeadlineTimer = null;
+          checkPomoDeadline();
+          syncMainTimersAndDemand();
+        }, waitMs);
+      }
+    }
+  } else {
+    if (pomoInterval) {
+      clearInterval(pomoInterval);
+      pomoInterval = null;
+    }
+    if (pomoDeadlineTimer) {
+      clearTimeout(pomoDeadlineTimer);
+      pomoDeadlineTimer = null;
+    }
+  }
+
+  // 7. 1000ms Water reminder timer (1s khi trang water hiển thị; kiểm tra mốc phút khi thu gọn)
+  if (waterData.reminderOn && !hiddenOrFs) {
+    checkWaterDeadline();
+  }
+  if (waterData.reminderOn && !hiddenOrFs) {
+    const needWater1s = isExpanded && mn?.dataset.s === "water";
+    if (needWater1s) {
+      if (waterDeadlineTimer) {
+        clearTimeout(waterDeadlineTimer);
+        waterDeadlineTimer = null;
+      }
+      if (!waterInterval) {
+        waterInterval = setInterval(() => {
+          checkWaterDeadline();
+          if (isExpanded && mn?.dataset.s === "water") {
+            updateWaterStatusLine();
+          }
+        }, 1000);
+      }
+    } else {
+      if (waterInterval) {
+        clearInterval(waterInterval);
+        waterInterval = null;
+      }
+      if (!waterDeadlineTimer) {
+        const waitMs = Math.min(60000, Math.max(500, waterNextRemindAtMs - Date.now()));
+        waterDeadlineTimer = setTimeout(() => {
+          waterDeadlineTimer = null;
+          checkWaterDeadline();
+          syncMainTimersAndDemand();
+        }, waitMs);
+      }
+    }
+  } else {
+    if (waterInterval) {
+      clearInterval(waterInterval);
+      waterInterval = null;
+    }
+    if (waterDeadlineTimer) {
+      clearTimeout(waterDeadlineTimer);
+      waterDeadlineTimer = null;
+    }
+  }
+
+  // 8. 20000ms todo schedule reminder: tạm dừng khi document.hidden || isFullscreenHidden
+  const needTodoReminder = myWindowLabel === "main" && !hiddenOrFs;
+  if (needTodoReminder) {
+    if (!todoReminderTimer && typeof checkTodoScheduleReminders === "function") {
+      todoReminderTimer = setInterval(checkTodoScheduleReminders, 20000);
+    }
+  } else if (todoReminderTimer) {
+    clearInterval(todoReminderTimer);
+    todoReminderTimer = null;
+  }
+
+  // 9. Tiếp tục idle pre-warm nếu còn trang active chưa dựng DOM khi đang thu gọn & hiển thị
+  if (!isExpanded && !hiddenOrFs && !motion?.isAnimating?.()) {
+    if (typeof scheduleStartupPrewarmActivePages === "function" && startupPrewarmTimer === null && startupPrewarmIdle === null) {
+      const hasUnwarmed = getPagesToPrewarm().some((p) => !pageRendered[p]);
+      if (hasUnwarmed) {
+        scheduleStartupPrewarmActivePages(450);
+      }
+    }
+  } else if (isExpanded || hiddenOrFs) {
+    if (typeof cancelStartupPrewarm === "function") cancelStartupPrewarm();
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  syncMainTimersAndDemand();
+  if (!document.hidden && !isFullscreenHidden) {
+    if (typeof updateClock === "function") updateClock();
+    if (typeof scheduleMediaPoll === "function") scheduleMediaPoll(true);
+    if (myWindowLabel === "main") pollHardwareTick();
+  }
+});
+
 // Lắng nghe sự kiện trực tiếp từ Rust (0% CPU khi nghỉ) + kiểm tra dự phòng mỗi 6 giây cho cửa sổ chính
 listen("island-hw", (e) => {
   const p = e?.payload;
   if (!p) return;
   const wasHidden = isFullscreenHidden;
   isFullscreenHidden = Boolean(p.fullscreen_hidden);
+  if (wasHidden !== isFullscreenHidden) {
+    syncMainTimersAndDemand();
+  }
   if (wasHidden && !isFullscreenHidden) {
+    if (typeof updateClock === "function") updateClock();
     scheduleMediaPoll(true);
   }
   processHardwareTick(p);
 }).catch(() => {});
 
-// Watchdog nhẹ kiểm tra mỗi 500ms khi tai thỏ đang mở rộng để đảm bảo luôn tự đóng an toàn (0% CPU khi thu gọn)
-setInterval(() => {
-  if (
-    isExpanded &&
-    !isPinned &&
-    !isAiResizing &&
-    !prevFileDragHover &&
-    hoverCloseTimer === null &&
-    performance.now() - lastExpandAt > 500
-  ) {
-    pollHardwareTick();
+pollHardwareTick();
+
+listen("island-reset-bounds", () => {
+  lastSentBoundsKey = "";
+  cachedMnRectAt = 0;
+  if (typeof syncNotchBounds === "function") syncNotchBounds();
+}).catch(() => {});
+
+// Theo dõi tải xuống trình duyệt / Steam
+listen("island-download", (e) => {
+  const p = e?.payload;
+  if (!p) return;
+  if (p.finished) {
+    activeDownloadState = null;
+    updateLiveActivityPill();
+    if (settings.popupDownloads !== false) {
+      if (myWindowLabel === "main") playTone("chime");
+      triggerPetExpression("starry", "check", "Tải xuống hoàn tất!", 2800);
+      setHudIcon("check");
+      document.getElementById("hudTitle").textContent = "Tải xong tệp";
+      document.getElementById("hudSub").textContent = p.name || "Hoàn tất tải xuống";
+      document.getElementById("hudRightVal").textContent = p.size_str || "100%";
+      document.getElementById("hudRingArc").style.strokeDashoffset = "0";
+      if (myWindowLabel === "main" && typeof pushAppNotification === "function") {
+        pushAppNotification("check", "Tải xuống hoàn tất", `${p.name} (${p.size_str || ""})`, false);
+      }
+      if (!isExpanded) triggerPeek("bt", 3800);
+    }
+  } else if (p.active) {
+    activeDownloadState = {
+      source: p.source || "browser",
+      name: p.name || "Đang tải",
+      percent: p.percent,
+      sizeStr: p.size_str || "",
+      path: p.path || ""
+    };
+    updateLiveActivityPill();
+  } else {
+    activeDownloadState = null;
+    updateLiveActivityPill();
   }
-}, 500);
+}).catch(() => {});
+
+// Theo dõi thiết bị Bluetooth / USB kết nối & ngắt kết nối
+let lastDeviceEvtKey = "";
+let lastDeviceEvtAt = 0;
+listen("island-device-event", (e) => {
+  const p = e?.payload;
+  if (!p || !p.name || settings.popupBluetooth === false) return;
+  const key = `${p.kind}|${p.name}|${p.connected}`;
+  const now = Date.now();
+  if (key === lastDeviceEvtKey && now - lastDeviceEvtAt < 2500) return;
+  lastDeviceEvtKey = key;
+  lastDeviceEvtAt = now;
+  const ico = p.kind === "usb" ? (p.connected ? "usb" : "eject") : (p.connected ? "headset" : "wifi");
+  const title = p.connected ? "Đã kết nối thiết bị" : "Đã ngắt kết nối";
+  setHudIcon(ico);
+  document.getElementById("hudTitle").textContent = title;
+  document.getElementById("hudSub").textContent = p.name;
+  document.getElementById("hudRightVal").textContent = p.connected ? "KẾT NỐI" : "NGẮT";
+  document.getElementById("hudRingArc").style.strokeDashoffset = p.connected ? "0" : "69.1";
+  if (myWindowLabel === "main") {
+    playTone(p.connected ? "pet" : "tick");
+    if (typeof pushAppNotification === "function") {
+      pushAppNotification(ico, title, p.name, false);
+    }
+  }
+  if (!isExpanded) triggerPeek("bt", 3200);
+}).catch(() => {});
+
+// Tiến độ gửi tệp qua Wi-Fi sang điện thoại
+listen("island-send-progress", (e) => {
+  const p = e?.payload;
+  if (!p) return;
+  activeSendProgress = p.active ? p : null;
+  updateLiveActivityPill();
+  const fill = document.getElementById("shelfQrProgFill");
+  const txt = document.getElementById("shelfQrProgTxt");
+  const pct = p.total > 0 ? Math.min(100, Math.round((p.sent / p.total) * 100)) : 0;
+  if (fill) fill.style.width = `${pct}%`;
+  if (txt) {
+    if (p.files_done >= p.total_files && p.total_files > 0 && !p.active) {
+      txt.textContent = `Đã gửi xong ${p.files_done}/${p.total_files} tệp!`;
+      triggerPetExpression("love", "send", "Điện thoại đã nhận đủ tệp!", 2600);
+    } else {
+      txt.textContent = `Đang gửi ${p.files_done}/${p.total_files} tệp (${pct}%)`;
+    }
+  }
+}).catch(() => {});
+
+// Kết quả hút màu từ màn hình (Alt+C hoặc nút Hút màu)
+listen("island-color-picked", (e) => {
+  const p = e?.payload;
+  if (!p || !p.hex) return;
+  if (myWindowLabel === "main") {
+    navigator.clipboard?.writeText(p.hex).catch(() => {});
+  }
+  const timeStr = new Date().toTimeString().slice(0, 5);
+  clipboardItems = clipboardItems.filter((x) => x.text !== p.hex);
+  const pinned = clipboardItems.filter((x) => x.pinned);
+  const recent = clipboardItems.filter((x) => !x.pinned);
+  recent.unshift({ text: p.hex, time: timeStr, pinned: false });
+  clipboardItems = [...pinned, ...recent];
+  if (typeof renderClipboardList === "function") renderClipboardList();
+  if (myWindowLabel === "main" && typeof saveClipboardState === "function") saveClipboardState();
+  setHudIcon("palette");
+  document.getElementById("hudTitle").textContent = "Đã hút mã màu";
+  document.getElementById("hudSub").textContent = `RGB(${p.r}, ${p.g}, ${p.b}) · Đã chép vào Clipboard`;
+  document.getElementById("hudRightVal").textContent = p.hex;
+  document.getElementById("hudRingArc").style.strokeDashoffset = "0";
+  if (myWindowLabel === "main") playTone("tick");
+  triggerPetExpression("starry", "palette", `Đã chép màu ${p.hex}`, 2400);
+  if (!isExpanded) triggerPeek("bt", 3200);
+}).catch(() => {});
+
+// Độ sáng màn hình (WMI / DDC/CI / Software Gamma)
+listen("island-brightness", (e) => {
+  const p = e?.payload;
+  if (!p || settings.hudBrightness === false) return;
+  const lvl = Math.max(5, Math.min(100, Math.round(Number(p.level) || 100)));
+  setHudIcon("sun");
+  document.getElementById("hudTitle").textContent = "Độ sáng màn hình";
+  document.getElementById("hudSub").textContent = p.soft
+    ? "Điều chỉnh phần mềm (Gamma)"
+    : (p.mode === "ddc" ? "Màn hình ngoài (DDC/CI)" : "Màn hình tích hợp (WMI)");
+  document.getElementById("hudRightVal").textContent = `${lvl}%`;
+  document.getElementById("hudRingArc").style.strokeDashoffset = (69.1 * (1 - lvl / 100)).toFixed(1);
+  if (!isExpanded) triggerPeek("bt", 2200);
+}).catch(() => {});
+
+// Hình ảnh vừa sao chép vào Clipboard (CF_DIB)
+listen("island-clipboard-image", (e) => {
+  const img = e?.payload;
+  if (!img || !img.id || settings.clipboard === false) return;
+  if (typeof img.thumb_b64 === "string" && img.thumb_b64) {
+    clipboardImages = [img, ...clipboardImages.filter((x) => x.id !== img.id)].slice(0, 12);
+    if (typeof renderClipboardList === "function") renderClipboardList();
+  } else {
+    refreshClipboardImages();
+  }
+}).catch(() => {});
 
 if (myWindowLabel === "main") {
-  setInterval(pollHardwareTick, 6000);
-  pollHardwareTick();
-
   // Phím tắt toàn cục từ Rust: Alt + Space (Mở AI) · Alt + S (Chụp cửa sổ gửi AI)
   listen("island-hotkey", (e) => {
     const act = e?.payload?.action;
@@ -2078,132 +3530,6 @@ if (myWindowLabel === "main") {
         }
       });
     }
-  }).catch(() => {});
-
-  // Theo dõi tải xuống trình duyệt / Steam
-  listen("island-download", (e) => {
-    const p = e?.payload;
-    if (!p) return;
-    if (p.finished) {
-      activeDownloadState = null;
-      updateLiveActivityPill();
-      if (settings.popupDownloads !== false) {
-        playTone("chime");
-        triggerPetExpression("starry", "check", "Tải xuống hoàn tất!", 2800);
-        setHudIcon("check");
-        document.getElementById("hudTitle").textContent = "Tải xong tệp";
-        document.getElementById("hudSub").textContent = p.name || "Hoàn tất tải xuống";
-        document.getElementById("hudRightVal").textContent = p.size_str || "100%";
-        document.getElementById("hudRingArc").style.strokeDashoffset = "0";
-        if (typeof pushAppNotification === "function") {
-          pushAppNotification("check", "Tải xuống hoàn tất", `${p.name} (${p.size_str || ""})`, false);
-        }
-        if (!isExpanded) triggerPeek("bt", 3800);
-      }
-    } else if (p.active) {
-      activeDownloadState = {
-        source: p.source || "browser",
-        name: p.name || "Đang tải",
-        percent: p.percent,
-        sizeStr: p.size_str || "",
-        path: p.path || ""
-      };
-      updateLiveActivityPill();
-    } else {
-      activeDownloadState = null;
-      updateLiveActivityPill();
-    }
-  }).catch(() => {});
-
-  // Theo dõi thiết bị Bluetooth / USB kết nối & ngắt kết nối
-  let lastDeviceEvtKey = "";
-  let lastDeviceEvtAt = 0;
-  listen("island-device-event", (e) => {
-    const p = e?.payload;
-    if (!p || !p.name || settings.popupBluetooth === false) return;
-    const key = `${p.kind}|${p.name}|${p.connected}`;
-    const now = Date.now();
-    if (key === lastDeviceEvtKey && now - lastDeviceEvtAt < 2500) return;
-    lastDeviceEvtKey = key;
-    lastDeviceEvtAt = now;
-    const ico = p.kind === "usb" ? (p.connected ? "usb" : "eject") : (p.connected ? "headset" : "wifi");
-    const title = p.connected ? "Đã kết nối thiết bị" : "Đã ngắt kết nối";
-    setHudIcon(ico);
-    document.getElementById("hudTitle").textContent = title;
-    document.getElementById("hudSub").textContent = p.name;
-    document.getElementById("hudRightVal").textContent = p.connected ? "KẾT NỐI" : "NGẮT";
-    document.getElementById("hudRingArc").style.strokeDashoffset = p.connected ? "0" : "69.1";
-    playTone(p.connected ? "pet" : "tick");
-    if (typeof pushAppNotification === "function") {
-      pushAppNotification(ico, title, p.name, false);
-    }
-    if (!isExpanded) triggerPeek("bt", 3200);
-  }).catch(() => {});
-
-  // Tiến độ gửi tệp qua Wi-Fi sang điện thoại
-  listen("island-send-progress", (e) => {
-    const p = e?.payload;
-    if (!p) return;
-    activeSendProgress = p.active ? p : null;
-    updateLiveActivityPill();
-    const fill = document.getElementById("shelfQrProgFill");
-    const txt = document.getElementById("shelfQrProgTxt");
-    const pct = p.total > 0 ? Math.min(100, Math.round((p.sent / p.total) * 100)) : 0;
-    if (fill) fill.style.width = `${pct}%`;
-    if (txt) {
-      if (p.files_done >= p.total_files && p.total_files > 0 && !p.active) {
-        txt.textContent = `Đã gửi xong ${p.files_done}/${p.total_files} tệp!`;
-        triggerPetExpression("love", "send", "Điện thoại đã nhận đủ tệp!", 2600);
-      } else {
-        txt.textContent = `Đang gửi ${p.files_done}/${p.total_files} tệp (${pct}%)`;
-      }
-    }
-  }).catch(() => {});
-
-  // Kết quả hút màu từ màn hình (Alt+C hoặc nút Hút màu)
-  listen("island-color-picked", (e) => {
-    const p = e?.payload;
-    if (!p || !p.hex) return;
-    navigator.clipboard?.writeText(p.hex).catch(() => {});
-    const timeStr = new Date().toTimeString().slice(0, 5);
-    clipboardItems = clipboardItems.filter((x) => x.text !== p.hex);
-    const pinned = clipboardItems.filter((x) => x.pinned);
-    const recent = clipboardItems.filter((x) => !x.pinned);
-    recent.unshift({ text: p.hex, time: timeStr, pinned: false });
-    clipboardItems = [...pinned, ...recent];
-    if (typeof renderClipboardList === "function") renderClipboardList();
-    if (typeof saveClipboardState === "function") saveClipboardState();
-    setHudIcon("palette");
-    document.getElementById("hudTitle").textContent = "Đã hút mã màu";
-    document.getElementById("hudSub").textContent = `RGB(${p.r}, ${p.g}, ${p.b}) · Đã chép vào Clipboard`;
-    document.getElementById("hudRightVal").textContent = p.hex;
-    document.getElementById("hudRingArc").style.strokeDashoffset = "0";
-    playTone("tick");
-    triggerPetExpression("starry", "palette", `Đã chép màu ${p.hex}`, 2400);
-    if (!isExpanded) triggerPeek("bt", 3200);
-  }).catch(() => {});
-
-  // Độ sáng màn hình (WMI / DDC/CI / Software Gamma)
-  listen("island-brightness", (e) => {
-    const p = e?.payload;
-    if (!p || settings.hudBrightness === false) return;
-    const lvl = Math.max(5, Math.min(100, Math.round(Number(p.level) || 100)));
-    setHudIcon("sun");
-    document.getElementById("hudTitle").textContent = "Độ sáng màn hình";
-    document.getElementById("hudSub").textContent = p.soft
-      ? "Điều chỉnh phần mềm (Gamma)"
-      : (p.mode === "ddc" ? "Màn hình ngoài (DDC/CI)" : "Màn hình tích hợp (WMI)");
-    document.getElementById("hudRightVal").textContent = `${lvl}%`;
-    document.getElementById("hudRingArc").style.strokeDashoffset = (69.1 * (1 - lvl / 100)).toFixed(1);
-    if (!isExpanded) triggerPeek("bt", 2200);
-  }).catch(() => {});
-
-  // Hình ảnh vừa sao chép vào Clipboard (CF_DIB)
-  listen("island-clipboard-image", (e) => {
-    const img = e?.payload;
-    if (!img || !img.id || settings.clipboard === false) return;
-    clipboardImages = [img, ...clipboardImages.filter((x) => x.id !== img.id)].slice(0, 12);
-    if (typeof renderClipboardList === "function") renderClipboardList();
   }).catch(() => {});
 }
 
@@ -2367,6 +3693,12 @@ document.getElementById("btnPinNotch").addEventListener("click", (e) => {
   isPinned = !isPinned;
   playTone("tick");
   e.currentTarget.classList.toggle("active", isPinned);
+  syncMainTimersAndDemand();
+});
+
+document.getElementById("btnHdrMusic")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  invoke("open_music_window").catch(() => {});
 });
 
 document.getElementById("btnHdrQuickSearch")?.addEventListener("click", (e) => {
@@ -2420,10 +3752,12 @@ function getActivePetProfile() {
 function syncPetAvatarAndTitle() {
   const prof = getActivePetProfile();
   if (hdrPetBtn) {
-    hdrPetBtn.title = `${prof.name} · Bấm trái để cưng nựng (bấm 3 lần siêu yêu), chuột phải để đổi thú cưng!`;
+    const t = `${prof.name} · Bấm trái để cưng nựng (bấm 3 lần siêu yêu), chuột phải để đổi thú cưng!`;
+    if (hdrPetBtn.title !== t) hdrPetBtn.title = t;
   }
   if (miniPetWidget) {
-    miniPetWidget.title = `${prof.name} · Chuột phải để đổi thú cưng`;
+    const mt = `${prof.name} · Chuột phải để đổi thú cưng`;
+    if (miniPetWidget.title !== mt) miniPetWidget.title = mt;
   }
 }
 
@@ -2497,7 +3831,7 @@ buildFxPool(miniPetWidget);
 buildFxPool(document.getElementById("layerPet"));
 
 function spawnPetFx(symbols, count = 3) {
-  if (!symbols || document.hidden || settings.reduceEffects) return;
+  if (!symbols || document.hidden || isFullscreenHidden || settings.reduceEffects) return;
   const curS = mn.dataset.s;
   for (const pool of fxPools) {
     const hId = pool.host.id;
@@ -2511,13 +3845,28 @@ function spawnPetFx(symbols, count = 3) {
       const sym = symbols[k % symbols.length];
       if (UX_ICONS[sym]) el.innerHTML = uxIcon(sym, 10);
       else el.textContent = sym;
-      el.style.setProperty("--dx", ((k - (count - 1) / 2) * 10 + (Math.random() - 0.5) * 4).toFixed(1) + "px");
-      el.style.setProperty("--dy", (-(7 + Math.random() * 4)).toFixed(1) + "px");
-      el.style.setProperty("--rot", ((Math.random() - 0.5) * 36).toFixed(0) + "deg");
+      const dx = ((k - (count - 1) / 2) * 10 + (Math.random() - 0.5) * 4).toFixed(1);
+      const dy = (-(7 + Math.random() * 4)).toFixed(1);
+      const rot = ((Math.random() - 0.5) * 36).toFixed(0);
       el.classList.remove("fly");
-      void el.offsetWidth;
-      el.style.animationDelay = k * 65 + "ms";
-      el.classList.add("fly");
+      if (typeof el.getAnimations === "function") {
+        el.getAnimations().forEach((a) => a.cancel());
+      }
+      if (typeof el.animate === "function") {
+        el.animate(
+          [
+            { opacity: 0, transform: "translate(-50%, 0) scale(0.5)" },
+            { opacity: 1, offset: 0.2 },
+            { opacity: 0, transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(1.15) rotate(${rot}deg)` }
+          ],
+          {
+            duration: 950,
+            delay: k * 65,
+            easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
+            fill: "forwards"
+          }
+        );
+      }
     }
   }
 }
@@ -2530,6 +3879,7 @@ function triggerPetExpression(mood, emoteText = "", bubbleText = "", durationMs 
 
   applyMoodDOM(mood);
   spawnPetFx(MOOD_FX[mood], 3);
+  if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
   if (emoteText) {
     setEmoteText(emoteText);
     if (hdrPetHeart) hdrPetHeart.innerHTML = UX_ICONS[emoteText] ? uxIcon(emoteText, 10) : escapeHtml(emoteText);
@@ -2546,6 +3896,7 @@ function triggerPetExpression(mood, emoteText = "", bubbleText = "", durationMs 
     activeTempMood = "";
     activeMoodUntil = 0;
     updatePetMood();
+    if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
   }, durationMs);
 }
 
@@ -2626,8 +3977,8 @@ function updatePetMood() {
 mn.addEventListener("pointermove", (e) => {
   const now = performance.now();
 
-  // 1. Ánh mắt liếc theo con trỏ chuột mượt mà (cache getBoundingClientRect tránh Reflow)
-  if (now - lastCursorTrackAt > 28) {
+  // 1. Ánh mắt liếc theo con trỏ chuột mượt mà (bỏ qua đọc rect khi đang morph)
+  if (!motion?.isAnimating?.() && now - lastCursorTrackAt > 28) {
     lastCursorTrackAt = now;
     if (!cachedMnRect || now - cachedMnRectAt > 250) {
       cachedMnRect = mn.getBoundingClientRect();
@@ -2672,29 +4023,6 @@ mn.addEventListener("pointermove", (e) => {
   }
   lastMouseX = e.clientX;
 });
-
-setInterval(() => {
-  // Khi đang ngủ hoặc ẩn toàn màn hình và không phát nhạc, bỏ qua cập nhật DOM để CPU nghỉ hoàn toàn (0.0%)
-  if (isFullscreenHidden) return;
-  if (idleTicks > 6 && !mediaState.playing && !pomoRunning && !isExpanded && !activeTempMood) {
-    return;
-  }
-  updatePetMood();
-
-  if (!isExpanded && idleTicks <= 5 && performance.now() - lastCursorTrackAt > 1800) {
-    const dx = ((Math.random() - 0.5) * 6.5).toFixed(1);
-    const dy = ((Math.random() - 0.5) * 2.8).toFixed(1);
-    const look = Math.random() < 0.5 ? `translate(${dx}px, ${dy}px)` : "translate(0px, 0px)";
-    const isDancingMood = mn.dataset.mood === "dancing";
-    if (mascotEyes && !isDancingMood) mascotEyes.style.transform = look;
-    if (miniPetFace && !isDancingMood) miniPetFace.style.transform = look;
-    if (hdrPetFace && !isDancingMood) hdrPetFace.style.transform = look;
-  } else if (idleTicks > 5) {
-    if (hdrPetFace && hdrPetFace.style.transform !== "translate(0px, 0px)") hdrPetFace.style.transform = "translate(0px, 0px)";
-    if (mascotEyes && mascotEyes.style.transform !== "translate(0px, 0px)") mascotEyes.style.transform = "translate(0px, 0px)";
-    if (miniPetFace && miniPetFace.style.transform !== "translate(0px, 0px)") miniPetFace.style.transform = "translate(0px, 0px)";
-  }
-}, 2800);
 
 function triggerPetHappyWave(customBubble = "") {
   const prof = getActivePetProfile();
@@ -2885,15 +4213,12 @@ function updateClock() {
   if (calendarLastDayKey && curDayKey !== calendarLastDayKey && typeof fetchCalendarAgenda === "function") {
     fetchCalendarAgenda();
   }
-  if (isExpanded && mn.dataset.s === "widgets" && typeof renderWidgetsPage === "function") {
-    renderWidgetsPage();
-  }
-  if (isExpanded && mn.dataset.s === "prayer" && typeof renderPrayerPage === "function") {
-    renderPrayerPage();
+  if (typeof markPageDirty === "function") {
+    markPageDirty("widgets");
+    markPageDirty("prayer");
   }
 }
 updateClock();
-setInterval(updateClock, 10000);
 
 function updateStatusRing() {
   const mode = settings.statusRing || "auto";
@@ -3024,8 +4349,11 @@ window.__islandHardwareEvent = (kind, val, mutedArg) => {
 function triggerPeek(peekState, durationMs = 2500) {
   if (isExpanded) return;
   clearTimeout(peekReturnTimer);
+  peekActiveUntil = performance.now() + durationMs;
   showState(peekState, 0);
   peekReturnTimer = setTimeout(() => {
+    peekReturnTimer = null;
+    peekActiveUntil = 0;
     if (!isExpanded) showState(getClosedState(), 0);
   }, durationMs);
 }
@@ -3066,6 +4394,50 @@ function setTextIfChanged(id, val) {
   if (el && el.textContent !== val) el.textContent = val;
 }
 
+function measureSmartScrollText(id) {
+  const host = document.getElementById(id);
+  if (!host) return;
+  const inner = host.querySelector(".smart-scroll-inner");
+  if (!inner) return;
+  if (motion?.isAnimating?.()) {
+    host.dataset.needsMeasure = "1";
+    motion.onSettled(() => measureSmartScrollText(id));
+    return;
+  }
+  const s = mn?.dataset.s;
+  if (!isExpanded || (s !== "music" && s !== "lyrics")) {
+    host.dataset.needsMeasure = "1";
+    return;
+  }
+  const hostW = host.clientWidth;
+  host.dataset.measuredWidth = String(hostW);
+  host.dataset.needsMeasure = "0";
+  if (hostW <= 0) return;
+  const overflow = Math.ceil(inner.scrollWidth - hostW);
+  if (overflow > 3) {
+    const dur = Math.max(4.5, (overflow / 18) + 2.5);
+    host.style.setProperty("--smart-dist", `-${overflow + 6}px`);
+    host.style.setProperty("--smart-dur", `${dur.toFixed(1)}s`);
+    host.classList.add("is-scrolling");
+  } else {
+    host.classList.remove("is-scrolling");
+    host.style.removeProperty("--smart-dist");
+    host.style.removeProperty("--smart-dur");
+  }
+}
+
+function measureAllVisibleSmartScrollTexts() {
+  const s = mn?.dataset.s;
+  if (!isExpanded || motion?.isAnimating?.()) return;
+  if (s === "music") {
+    measureSmartScrollText("musicTitle");
+    measureSmartScrollText("musicArtist");
+  } else if (s === "lyrics") {
+    measureSmartScrollText("lyrTitle");
+    measureSmartScrollText("lyrArtist");
+  }
+}
+
 function setSmartScrollText(id, val) {
   const host = document.getElementById(id);
   if (!host) return;
@@ -3077,27 +4449,27 @@ function setSmartScrollText(id, val) {
     inner.className = "smart-scroll-inner";
     host.appendChild(inner);
   }
-  if (host.dataset.rawText === text && host.dataset.measuredWidth === String(host.clientWidth)) {
+  if (host.dataset.rawText === text && host.dataset.needsMeasure !== "1") {
     return;
   }
-  host.dataset.rawText = text;
-  inner.textContent = text;
-  host.classList.remove("is-scrolling");
-  host.style.removeProperty("--smart-dist");
-  host.style.removeProperty("--smart-dur");
+  if (host.dataset.rawText !== text) {
+    host.dataset.rawText = text;
+    inner.textContent = text;
+    host.classList.remove("is-scrolling");
+    host.style.removeProperty("--smart-dist");
+    host.style.removeProperty("--smart-dur");
+    host.dataset.needsMeasure = "1";
+  }
 
-  requestAnimationFrame(() => {
-    const hostW = host.clientWidth;
-    host.dataset.measuredWidth = String(hostW);
-    if (hostW <= 0) return;
-    const overflow = Math.ceil(inner.scrollWidth - hostW);
-    if (overflow > 3) {
-      const dur = Math.max(4.5, (overflow / 18) + 2.5);
-      host.style.setProperty("--smart-dist", `-${overflow + 6}px`);
-      host.style.setProperty("--smart-dur", `${dur.toFixed(1)}s`);
-      host.classList.add("is-scrolling");
-    }
-  });
+  const s = mn?.dataset.s;
+  if (!isExpanded || (s !== "music" && s !== "lyrics")) {
+    return;
+  }
+  if (motion?.isAnimating?.()) {
+    motion.onSettled(() => measureSmartScrollText(id));
+    return;
+  }
+  requestAnimationFrame(() => measureSmartScrollText(id));
 }
 
 function extractAlbumArtColor(imgSrc, cb) {
@@ -3150,7 +4522,7 @@ function extractAlbumArtColor(imgSrc, cb) {
   img.src = imgSrc;
 }
 
-function renderMediaUI() {
+function renderMediaUI(force = false) {
   const has = mediaState.hasSession && !!mediaState.title;
   const title = has ? mediaState.title : "Chưa phát nhạc";
   const artist = has
@@ -3160,17 +4532,13 @@ function renderMediaUI() {
     ? `${artist} · ${currentLyricsSource}`
     : artist;
 
-  setSmartScrollText("musicTitle", title);
-  setSmartScrollText("musicArtist", artist);
-  setSmartScrollText("lyrTitle", title);
-  setSmartScrollText("lyrArtist", lyrSub);
-  setTextIfChanged("musicSourceBadge", has ? formatSourceApp(mediaState.sourceApp) : "Hệ thống");
-
   const isPaused = !has || !mediaState.playing;
   document.getElementById("idleBars")?.classList.toggle("paused", isPaused);
   document.getElementById("bothBars")?.classList.toggle("paused", isPaused);
   document.getElementById("hdrBars")?.classList.toggle("paused", isPaused);
   document.getElementById("miniLyrBars")?.classList.toggle("paused", isPaused);
+  document.getElementById("petMiniBars")?.classList.toggle("paused", isPaused);
+  document.getElementById("capsuleBars")?.classList.toggle("paused", isPaused);
   document.querySelector(".l-music")?.classList.toggle("is-playing", !isPaused);
   document.querySelector(".l-lyrics")?.classList.toggle("is-playing", !isPaused);
 
@@ -3185,18 +4553,51 @@ function renderMediaUI() {
       activeMoodUntil = 0;
     }
     updatePetMood();
+    if (typeof renderCapsuleState === "function") renderCapsuleState();
     if (settings.minimal && !isExpanded) {
       syncNotchBounds();
     }
+    if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
   }
 
   const effectiveThumb = (has && mediaState.thumb) ? mediaState.thumb : "robot-avatar-dark.svg";
-  if (lastRenderedThumb !== effectiveThumb) {
+  const canRenderExpandedMedia = force || (isExpanded && (mn?.dataset.s === "music" || mn?.dataset.s === "lyrics"));
+  const canRenderMiniLyrics = mn?.dataset.s === "mini-lyrics";
+
+  if (!canRenderExpandedMedia) {
+    pageDirty.music = true;
+    pageDirty.lyrics = true;
+    if (canRenderMiniLyrics && lastRenderedThumb !== effectiveThumb) {
+      lastRenderedThumb = effectiveThumb;
+      const miniLyrArt = document.getElementById("miniLyrArt");
+      if (miniLyrArt) miniLyrArt.style.backgroundImage = `url("${effectiveThumb}")`;
+    }
+    if (!isExpanded && (currentPage === "music" || currentPage === "lyrics")) {
+      schedulePrewarmCurrentPage();
+    }
+    if (canRenderMiniLyrics) {
+      updateMediaProgressUI();
+    }
+    return;
+  }
+
+  pageDirty.music = false;
+  pageDirty.lyrics = false;
+  pageRendered.music = true;
+  pageRendered.lyrics = true;
+
+  setSmartScrollText("musicTitle", title);
+  setSmartScrollText("musicArtist", artist);
+  setSmartScrollText("lyrTitle", title);
+  setSmartScrollText("lyrArtist", lyrSub);
+  setTextIfChanged("musicSourceBadge", has ? formatSourceApp(mediaState.sourceApp) : "Hệ thống");
+
+  const bg = `url("${effectiveThumb}")`;
+  const musicArt = document.getElementById("musicArt");
+  const lyrArt = document.getElementById("lyrArt");
+  const miniLyrArt = document.getElementById("miniLyrArt");
+  if (lastRenderedThumb !== effectiveThumb || (musicArt && !musicArt.style.backgroundImage)) {
     lastRenderedThumb = effectiveThumb;
-    const musicArt = document.getElementById("musicArt");
-    const lyrArt = document.getElementById("lyrArt");
-    const miniLyrArt = document.getElementById("miniLyrArt");
-    const bg = `url("${effectiveThumb}")`;
     if (musicArt) musicArt.style.backgroundImage = bg;
     if (lyrArt) lyrArt.style.backgroundImage = bg;
     if (miniLyrArt) miniLyrArt.style.backgroundImage = bg;
@@ -3231,6 +4632,7 @@ function updateMiniLyricsBarText(lineText, isDim = false, lineProgress = 0) {
     ? mediaState.title
     : "Đang chờ lời bài hát...";
   const nextText = (lineText && String(lineText).trim()) ? String(lineText).trim() : fallback;
+  const isMiniVisible = mn?.dataset.s === "mini-lyrics";
 
   if (lastMiniLyrText !== nextText || el.textContent !== nextText) {
     lastMiniLyrText = nextText;
@@ -3238,29 +4640,42 @@ function updateMiniLyricsBarText(lineText, isDim = false, lineProgress = 0) {
     el.textContent = nextText;
     el.style.removeProperty("--marquee-dist");
     el.style.removeProperty("--marquee-dur");
-    void el.offsetWidth;
-    el.classList.add("pop");
-
-    // Tự động co giãn bề ngang viên thuốc Mini-Lyrics (220px -> 420px) để hiển thị trọn câu
-    let rawTextW = el.scrollWidth;
-    let idealW = Math.ceil(rawTextW + 78);
-    if (idealW > 380) {
-      el.classList.add("compact-txt");
-      rawTextW = el.scrollWidth;
-      idealW = Math.ceil(rawTextW + 78);
+    if (typeof el.getAnimations === "function") {
+      el.getAnimations().forEach((a) => a.cancel());
     }
-    const nextPillW = Math.max(220, Math.min(420, idealW));
-    if (Math.abs(nextPillW - currentMiniLyrWidth) >= 4) {
-      currentMiniLyrWidth = nextPillW;
-      if (mn) mn.style.setProperty("--mini-lyr-w", `${nextPillW}px`);
-      if (mn && mn.dataset.s === "mini-lyrics") {
-        syncNotchBounds("mini-lyrics");
-      }
+    if (isMiniVisible && !isMotionReduced() && typeof el.animate === "function") {
+      el.animate(
+        [
+          { opacity: 0.35, transform: "translateY(3px) scale(0.98)" },
+          { opacity: 1, transform: "translateY(0) scale(1)" }
+        ],
+        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
     }
 
-    const availStageW = Math.max(130, currentMiniLyrWidth - 76);
-    cachedLineOverflow = Math.max(0, rawTextW - availStageW);
-    stage.classList.toggle("fits-all", cachedLineOverflow <= 2);
+    if (isMiniVisible) {
+      requestAnimationFrame(() => {
+        if (!el || !stage || mn?.dataset.s !== "mini-lyrics" || lastMiniLyrText !== nextText) return;
+        let rawTextW = el.scrollWidth;
+        let idealW = Math.ceil(rawTextW + 78);
+        if (idealW > 380) {
+          el.classList.add("compact-txt");
+          rawTextW = el.scrollWidth;
+          idealW = Math.ceil(rawTextW + 78);
+        }
+        const nextPillW = Math.max(220, Math.min(420, idealW));
+        if (Math.abs(nextPillW - currentMiniLyrWidth) >= 4) {
+          currentMiniLyrWidth = nextPillW;
+          if (mn) mn.style.setProperty("--mini-lyr-w", `${nextPillW}px`);
+          if (mn && mn.dataset.s === "mini-lyrics") {
+            syncNotchBounds("mini-lyrics");
+          }
+        }
+        const availStageW = Math.max(130, currentMiniLyrWidth - 76);
+        cachedLineOverflow = Math.max(0, rawTextW - availStageW);
+        stage.classList.toggle("fits-all", cachedLineOverflow <= 2);
+      });
+    }
   }
 
   el.classList.toggle("dim", !!isDim);
@@ -3309,16 +4724,22 @@ function updateMediaProgressUI() {
   const posText = fmtTime(pos);
   const pctStr = `${pct.toFixed(1)}%`;
 
-  setTextIfChanged("musicElapsed", posText);
-  setTextIfChanged("musicRemain", rightText);
-  const mFill = document.getElementById("musicProgFill");
-  if (mFill && mFill.style.width !== pctStr) mFill.style.width = pctStr;
+  const s = mn.dataset.s;
+  const showExpandedMusic = isExpanded || s === "music" || s === "lyrics";
+  if (showExpandedMusic) {
+    setTextIfChanged("musicElapsed", posText);
+    setTextIfChanged("musicRemain", rightText);
+    const mFill = document.getElementById("musicProgFill");
+    if (mFill && mFill.style.width !== pctStr) mFill.style.width = pctStr;
+  }
 
-  const miniFill = document.getElementById("miniLyrProgFill");
-  if (miniFill && miniFill.style.width !== pctStr) miniFill.style.width = pctStr;
+  if (s === "mini-lyrics") {
+    const miniFill = document.getElementById("miniLyrProgFill");
+    if (miniFill && miniFill.style.width !== pctStr) miniFill.style.width = pctStr;
+  }
 
-  if (mn.dataset.s === "lyrics" || mn.dataset.s === "mini-lyrics") {
-    if (mn.dataset.s === "lyrics") {
+  if (s === "lyrics" || s === "mini-lyrics") {
+    if (s === "lyrics") {
       setTextIfChanged("lyrElapsed", posText);
       setTextIfChanged("lyrRemain", rightText);
       const lFill = document.getElementById("lyrProgFill");
@@ -3334,13 +4755,16 @@ document.getElementById("musicRemain").addEventListener("click", (e) => {
   updateMediaProgressUI();
 });
 
+let musicSourceEpoch = 0;
 async function pollSystemMedia() {
   if (isFullscreenHidden === true) return;
   if (isPollingMedia) return;
   isPollingMedia = true;
   try {
+    const sourceEpoch = musicSourceEpoch;
     const t0 = performance.now();
     const info = await invoke("get_system_media", { knownSongKey: lastThumbSongKey });
+    if (sourceEpoch !== musicSourceEpoch) return;
     const ipcLagSec = Math.min(0.10, Math.max(0, (performance.now() - t0) / 2000));
 
     if (info && info.has_session && info.title && info.title.trim()) {
@@ -3388,7 +4812,7 @@ async function pollSystemMedia() {
       }
 
       if (info.thumbnail_b64) {
-        mediaState.thumb = info.thumbnail_b64;
+        mediaState.thumb = sanitizeImageDataUrl(info.thumbnail_b64);
         lastThumbSongKey = newSongKey;
       } else if (newSongKey !== lastThumbSongKey) {
         mediaState.thumb = "";
@@ -3425,7 +4849,7 @@ async function pollSystemMedia() {
         }
         updateMiniLyricsBarText("Đang chờ lời bài hát...", true, 0);
       }
-      if (!isExpanded && mn && mn.dataset.s === "mini-lyrics") {
+      if (!isExpanded && mn && mn.dataset.s === "mini-lyrics" && !isPeekActive()) {
         showState(getClosedState(), 0);
       }
     }
@@ -3439,8 +4863,8 @@ async function pollSystemMedia() {
 }
 
 function getMediaPollIntervalMs() {
+  if (document.hidden || isFullscreenHidden) return 0;
   if (myWindowLabel !== "main") return 2500;
-  if (document.hidden || isFullscreenHidden) return 3000;
   const mode = settings.perfMode || "balanced";
   if (mode === "ultra") return mediaState.playing ? 450 : 1200;
   if (mode === "eco") return mediaState.playing ? 1200 : 2500;
@@ -3449,38 +4873,29 @@ function getMediaPollIntervalMs() {
 
 function scheduleMediaPoll(immediate = false) {
   clearTimeout(mediaPollTimer);
+  mediaPollTimer = null;
+  if (document.hidden || isFullscreenHidden) return;
   if (immediate) {
     pollSystemMedia().finally(() => {
-      mediaPollTimer = setTimeout(() => scheduleMediaPoll(true), getMediaPollIntervalMs());
+      if (document.hidden || isFullscreenHidden) return;
+      const ms = getMediaPollIntervalMs();
+      if (ms > 0) {
+        mediaPollTimer = setTimeout(() => scheduleMediaPoll(true), ms);
+      }
     });
   } else {
-    mediaPollTimer = setTimeout(() => scheduleMediaPoll(true), getMediaPollIntervalMs());
+    const ms = getMediaPollIntervalMs();
+    if (ms > 0) {
+      mediaPollTimer = setTimeout(() => scheduleMediaPoll(true), ms);
+    }
   }
 }
 scheduleMediaPoll(true);
 
-setInterval(() => {
-  const now = performance.now();
-  const dtSec = (now - lastMediaTickMs) / 1000;
-  lastMediaTickMs = now;
-  if (document.hidden || isFullscreenHidden) return;
-
-  if (mediaState.hasSession && mediaState.playing && dtSec > 0 && dtSec < 2.5) {
-    if (mediaState.dur <= 0 || mediaState.pos < mediaState.dur) {
-      mediaState.pos += dtSec;
-      if (mediaState.dur > 0 && mediaState.pos > mediaState.dur) {
-        mediaState.pos = mediaState.dur;
-      }
-    }
-    // Cập nhật thanh tiến trình & lời bài hát trên DOM khi tai thỏ đang mở Nhạc, Lời bài hát hoặc thu gọn ở chế độ Mini-Lyrics
-    if (
-      (isExpanded && (mn.dataset.s === "music" || mn.dataset.s === "lyrics")) ||
-      mn.dataset.s === "mini-lyrics"
-    ) {
-      updateMediaProgressUI();
-    }
-  }
-}, 200);
+listen("island-media-updated", () => {
+  if (isFullscreenHidden === true || document.hidden) return;
+  scheduleMediaPoll(true);
+}).catch(() => {});
 
 document.querySelectorAll(".js-media-toggle").forEach((btn) => {
   btn.addEventListener("click", async (e) => {
@@ -3489,6 +4904,7 @@ document.querySelectorAll(".js-media-toggle").forEach((btn) => {
     mediaState.playing = !mediaState.playing;
     mediaToggleHoldUntil = Date.now() + 850;
     renderMediaUI();
+    syncMainTimersAndDemand();
     await invoke("media_control", { action: "play_pause", positionSecs: null }).catch(() => {});
     setTimeout(pollSystemMedia, 380);
   });
@@ -3541,11 +4957,6 @@ document.getElementById("btnToggleLyrics").addEventListener("click", (e) => {
   }
   keepMiniLyricsOnCollapse = true;
   showState("lyrics", 0);
-  if (parsedLyrics.length === 0 && mediaState.hasSession && mediaState.title) {
-    fetchLyricsForCurrentSong(mediaState.title, mediaState.artist);
-  } else {
-    requestAnimationFrame(() => syncLyricsScroll(mediaState.pos, true));
-  }
 });
 document.getElementById("btnCloseLyrics").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -3679,6 +5090,13 @@ function syncLyricsScroll(currentSec, forceLayout = false) {
   }
 
   if (!idxChanged && !forceLayout) return;
+  if (!isExpanded || mn?.dataset.s !== "lyrics") return;
+  if (motion?.isAnimating?.()) {
+    motion.onSettled(() => {
+      if (mn?.dataset.s === "lyrics") syncLyricsScroll(mediaState.pos, true);
+    });
+    return;
+  }
 
   const lyrList = document.getElementById("lyrList");
   if (!lyrList) return;
@@ -3721,26 +5139,23 @@ function saveFocusState() {
     remSec: pomoRemSec,
     totalSec: pomoTotalSec,
     completedCount: pomoCompletedCount,
-    endEpochMs: pomoRunning ? Date.now() + Math.max(0, pomoRemSec) * 1000 : 0,
+    endEpochMs: pomoRunning ? (pomoEndEpochMs > 0 ? pomoEndEpochMs : Date.now() + Math.max(0, pomoRemSec) * 1000) : 0,
     category: pomoCategory
   };
+  isSavingFocusFromMain = true;
   invoke("save_data_file", {
     filename: "focus.txt",
     content: JSON.stringify(focusData, null, 2)
-  }).catch(() => {});
+  })
+    .catch(() => {})
+    .finally(() => {
+      setTimeout(() => { isSavingFocusFromMain = false; }, 60);
+    });
 }
 
 function startPomoTimerLoop() {
-  clearInterval(pomoInterval);
-  pomoInterval = setInterval(() => {
-    if (pomoRemSec > 1) {
-      pomoRemSec--;
-      renderPomo();
-    } else {
-      pomoRemSec = 0;
-      onPomoCompleted();
-    }
-  }, 1000);
+  pomoEndEpochMs = Date.now() + Math.max(0, pomoRemSec) * 1000;
+  if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
 }
 
 function applyPomoCategory(catKey, resetTimer = true) {
@@ -3881,8 +5296,33 @@ function renderPomo() {
 function onPomoCompleted() {
   clearInterval(pomoInterval);
   pomoInterval = null;
+  clearTimeout(pomoDeadlineTimer);
+  pomoDeadlineTimer = null;
+  pomoEndEpochMs = 0;
   pomoRunning = false;
   const finishedBreak = pomoIsBreak;
+  if (myWindowLabel !== "main") {
+    pomoModeText = finishedBreak ? "Đã hết giờ nghỉ giải lao!" : "Đã hoàn thành phiên tập trung!";
+    renderPomo();
+    syncMainTimersAndDemand();
+    triggerPetExpression(
+      finishedBreak ? "happy" : "starry",
+      finishedBreak ? "clock" : "spark",
+      finishedBreak ? "Hết giờ nghỉ, quay lại thôi!" : "Hoàn thành phiên tập trung!",
+      3200
+    );
+    if (!isExpanded) {
+      setHudIcon("clock");
+      document.getElementById("hudTitle").textContent = finishedBreak ? "Hết giờ nghỉ!" : "Hoàn thành Tập trung!";
+      document.getElementById("hudSub").textContent = finishedBreak
+        ? "Sẵn sàng cho phiên tiếp theo"
+        : (settings.pomoAutoBreak !== false ? "Đang tự động nghỉ giải lao" : "Đã hết thời gian đếm ngược");
+      document.getElementById("hudRightVal").textContent = "XONG";
+      document.getElementById("hudRingArc").style.strokeDashoffset = "0";
+      triggerPeek("bt", 4500);
+    }
+    return;
+  }
   if (!finishedBreak) {
     pomoCompletedCount++;
     const addedMin = Math.max(1, Math.round(pomoTotalSec / 60));
@@ -3978,7 +5418,11 @@ document.getElementById("btnPomoStart").addEventListener("click", (e) => {
   } else {
     clearInterval(pomoInterval);
     pomoInterval = null;
+    clearTimeout(pomoDeadlineTimer);
+    pomoDeadlineTimer = null;
+    pomoEndEpochMs = 0;
     pomoModeText = "Đã tạm dừng đếm ngược";
+    syncMainTimersAndDemand();
   }
   saveFocusState();
   renderPomo();
@@ -3988,7 +5432,11 @@ document.getElementById("btnPomoReset").addEventListener("click", (e) => {
   e.stopPropagation();
   clearInterval(pomoInterval);
   pomoInterval = null;
+  clearTimeout(pomoDeadlineTimer);
+  pomoDeadlineTimer = null;
+  pomoEndEpochMs = 0;
   pomoRunning = false;
+  syncMainTimersAndDemand();
 
   pomoRemSec = pomoTotalSec;
   const mins = Math.round(pomoTotalSec / 60);
@@ -4026,7 +5474,11 @@ document.getElementById("btnPomoBreak").addEventListener("click", (e) => {
   e.stopPropagation();
   clearInterval(pomoInterval);
   pomoInterval = null;
+  clearTimeout(pomoDeadlineTimer);
+  pomoDeadlineTimer = null;
+  pomoEndEpochMs = 0;
   pomoRunning = false;
+  syncMainTimersAndDemand();
   pomoIsBreak = true;
   const useLong = settings.pomoAutoLong && pomoCompletedCount > 0 && pomoCompletedCount % 4 === 0;
   const { shortMin } = getActivePomoDurations();
@@ -4044,7 +5496,11 @@ document.getElementById("btnPomoFocus").addEventListener("click", (e) => {
   e.stopPropagation();
   clearInterval(pomoInterval);
   pomoInterval = null;
+  clearTimeout(pomoDeadlineTimer);
+  pomoDeadlineTimer = null;
+  pomoEndEpochMs = 0;
   pomoRunning = false;
+  syncMainTimersAndDemand();
   pomoIsBreak = false;
   const { focusMin } = getActivePomoDurations();
   pomoDefaultSec = focusMin * 60;
@@ -4107,23 +5563,43 @@ function currentSlotIndex() {
   return Math.min(7, Math.max(0, Math.floor((hr - 7) / 2)));
 }
 
+function resetWaterDeadline(secs = (waterData.intervalMin || 30) * 60) {
+  waterCountdownSec = Math.max(0, Math.round(secs));
+  waterNextRemindAtMs = waterData.reminderOn ? Date.now() + waterCountdownSec * 1000 : 0;
+  waterData.nextRemindAtMs = waterNextRemindAtMs;
+  if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+}
+
 function animateWaterChart() {
   initWaterChartDOM();
   const wbar = document.getElementById("waterProgBar");
-  chartBarEls.forEach((b) => {
-    b.style.transition = "none";
-    b.style.height = "0px";
+  const pctStr = Math.min(100, (waterData.intakeMl / waterData.goalMl) * 100).toFixed(1) + "%";
+  const reduced = isMotionReduced();
+  chartBarEls.forEach((b, i) => {
+    const targetH = b.dataset.h || "0px";
+    b.style.height = targetH;
+    if (typeof b.getAnimations === "function") {
+      b.getAnimations().forEach((a) => a.cancel());
+    }
+    if (!reduced && typeof b.animate === "function") {
+      b.animate(
+        [{ height: "0px" }, { height: targetH }],
+        { duration: 420, delay: i * 35, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" }
+      );
+    }
   });
-  wbar.style.transition = "none";
-  wbar.style.width = "0%";
-  void wbar.offsetWidth;
-  chartBarEls.forEach((b) => {
-    b.style.transition = "";
-    b.style.height = b.dataset.h || "0px";
-  });
-  wbar.style.transition = "";
-  const pct = Math.min(100, (waterData.intakeMl / waterData.goalMl) * 100);
-  wbar.style.width = pct.toFixed(1) + "%";
+  if (wbar) {
+    wbar.style.width = pctStr;
+    if (typeof wbar.getAnimations === "function") {
+      wbar.getAnimations().forEach((a) => a.cancel());
+    }
+    if (!reduced && typeof wbar.animate === "function") {
+      wbar.animate(
+        [{ width: "0%" }, { width: pctStr }],
+        { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" }
+      );
+    }
+  }
 }
 
 function updateWaterStatusLine(customToast = "") {
@@ -4157,7 +5633,16 @@ function computeEffectiveWaterIntervalMin() {
   return Math.max(10, Math.round(activeMin / drinks));
 }
 
-function renderWaterUI(customToast = "") {
+function renderWaterUI(customToast = "", force = false) {
+  updateStatusRing();
+  if (!force && (!isExpanded || mn?.dataset.s !== "water")) {
+    if (customToast) pendingWaterToast = customToast;
+    markPageDirty("water");
+    return;
+  }
+  pageDirty.water = false;
+  pageRendered.water = true;
+
   const litres = (waterData.intakeMl / 1000).toFixed(2).replace(/\.?0+$/, "") || "0.0";
   const goalL = (waterData.goalMl / 1000).toFixed(1);
   const pct = Math.min(100, (waterData.intakeMl / waterData.goalMl) * 100);
@@ -4189,7 +5674,6 @@ function renderWaterUI(customToast = "") {
   document.getElementById("btnWaterReminderToggle").classList.toggle("off", !waterData.reminderOn);
   updateWaterStatusLine(customToast);
   renderWaterChart();
-  updateStatusRing();
 }
 
 function saveWaterState() {
@@ -4197,36 +5681,17 @@ function saveWaterState() {
     waterData.history = {};
   }
   waterData.history[todayIsoKey()] = waterData.intakeMl || 0;
+  waterData.nextRemindAtMs = waterData.reminderOn ? (waterNextRemindAtMs || 0) : 0;
+  isSavingWaterFromMain = true;
   invoke("save_data_file", {
     filename: "water.txt",
     content: JSON.stringify(waterData, null, 2)
-  }).catch(() => {});
+  })
+    .catch(() => {})
+    .finally(() => {
+      setTimeout(() => { isSavingWaterFromMain = false; }, 60);
+    });
 }
-
-setInterval(() => {
-  if (!waterData.reminderOn) return;
-  if (waterCountdownSec > 1) {
-    waterCountdownSec--;
-    if (isExpanded && mn.dataset.s === "water") {
-      updateWaterStatusLine();
-    }
-  } else {
-    const bottleMl = Number(settings.waterBottle) || 250;
-    waterCountdownSec = (waterData.intervalMin || 30) * 60;
-    playTone("water_alarm");
-    triggerPetExpression("thirsty", "water", `Khát quá! Uống +${bottleMl}ml nước nhé`, 3400);
-    updateWaterStatusLine(`Đến giờ uống +${bottleMl}ml nước rồi!`);
-
-    if (!isExpanded) {
-      setHudIcon("water");
-      document.getElementById("hudTitle").textContent = "Nhắc uống nước!";
-      document.getElementById("hudSub").textContent = `Chu kỳ ${waterData.intervalMin || 30} phút · Hãy uống ${bottleMl}ml`;
-      document.getElementById("hudRightVal").textContent = `+${bottleMl}ml`;
-      document.getElementById("hudRingArc").style.strokeDashoffset = "15";
-      triggerPeek("bt", 5000);
-    }
-  }
-}, 1000);
 
 document.getElementById("btnWaterDrink").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -4235,7 +5700,7 @@ document.getElementById("btnWaterDrink").addEventListener("click", (e) => {
   waterData.intakeMl += bottleMl;
   const slot = currentSlotIndex();
   waterData.hourly[slot] = (waterData.hourly[slot] || 0) + bottleMl;
-  waterCountdownSec = (waterData.intervalMin || 30) * 60;
+  resetWaterDeadline((waterData.intervalMin || 30) * 60);
   playTone("water");
   if (waterData.intakeMl >= waterData.goalMl) {
     triggerPetExpression("starry", "spark", "Đạt 100% mục tiêu nước hôm nay!", 2800);
@@ -4245,7 +5710,7 @@ document.getElementById("btnWaterDrink").addEventListener("click", (e) => {
   renderWaterUI();
   saveWaterState();
   emit("island-settings-sync", {
-    settings,
+    settings: scrubSettingsForBroadcast(settings),
     water: { intakeMl: waterData.intakeMl, goalMl: waterData.goalMl }
   }).catch(() => {});
 });
@@ -4283,12 +5748,12 @@ document.getElementById("btnWaterReset").addEventListener("click", (e) => {
   if (btn) btn.style.color = "";
   waterData.intakeMl = 0;
   waterData.hourly = [0, 0, 0, 0, 0, 0, 0, 0];
-  waterCountdownSec = (waterData.intervalMin || 30) * 60;
+  resetWaterDeadline((waterData.intervalMin || 30) * 60);
   playTone("tick");
   renderWaterUI("Đã đặt lại lượng nước hôm nay về 0.0 L");
   saveWaterState();
   emit("island-settings-sync", {
-    settings,
+    settings: scrubSettingsForBroadcast(settings),
     water: { intakeMl: waterData.intakeMl, goalMl: waterData.goalMl }
   }).catch(() => {});
 });
@@ -4299,9 +5764,9 @@ document.getElementById("btnWaterInterval").addEventListener("click", (e) => {
   const idx = WATER_INTERVALS.indexOf(cur);
   waterData.intervalMin = WATER_INTERVALS[(idx + 1) % WATER_INTERVALS.length];
   settings.waterInterval = waterData.intervalMin;
-  waterCountdownSec = waterData.intervalMin * 60;
   waterData.reminderOn = true;
   settings.waterRemind = true;
+  resetWaterDeadline(waterData.intervalMin * 60);
   playTone("tick");
   renderWaterUI(`Đã đặt chu kỳ nhắc mỗi ${waterData.intervalMin} phút`);
   saveWaterState();
@@ -4312,9 +5777,7 @@ document.getElementById("btnWaterReminderToggle").addEventListener("click", (e) 
   e.stopPropagation();
   waterData.reminderOn = !waterData.reminderOn;
   settings.waterRemind = waterData.reminderOn;
-  if (waterData.reminderOn) {
-    waterCountdownSec = (waterData.intervalMin || 30) * 60;
-  }
+  resetWaterDeadline(waterData.reminderOn ? (waterData.intervalMin || 30) * 60 : waterCountdownSec);
   playTone("tick");
   renderWaterUI();
   saveWaterState();
@@ -4449,6 +5912,8 @@ function setShelfTab(tab) {
   document.getElementById("btnShelfTabClip")?.classList.toggle("active", shelfActiveTab === "clip");
   if (shelfActiveTab === "clip") {
     renderClipboardList();
+  } else {
+    releaseShelfClipboardImageDom();
   }
 }
 
@@ -4503,6 +5968,12 @@ function parseColorToken(raw) {
 
 let activeQrState = null;
 
+function sanitizeImageDataUrl(val, maxLen = 2 * 1024 * 1024) {
+  const s = typeof val === "string" ? val.trim() : "";
+  if (!s || s.length > maxLen) return "";
+  return /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : "";
+}
+
 function openQrOverlay({ mode, title, sub, qrSvg, url, totalFiles = 0 }) {
   const ov = document.getElementById("shelfQrOverlay");
   if (!ov) return;
@@ -4510,6 +5981,7 @@ function openQrOverlay({ mode, title, sub, qrSvg, url, totalFiles = 0 }) {
   const svgBox = document.getElementById("shelfQrSvgBox");
   const ttlEl = document.getElementById("shelfQrTitle");
   const subEl = document.getElementById("shelfQrSub");
+  const warnEl = document.getElementById("shelfQrWarn");
   const progWrap = document.getElementById("shelfQrProgWrap");
   const progFill = document.getElementById("shelfQrProgFill");
   const progTxt = document.getElementById("shelfQrProgTxt");
@@ -4517,6 +5989,9 @@ function openQrOverlay({ mode, title, sub, qrSvg, url, totalFiles = 0 }) {
   if (svgBox) svgBox.innerHTML = qrSvg || "";
   if (ttlEl) ttlEl.textContent = title || "Mã QR";
   if (subEl) subEl.textContent = sub || "";
+  if (warnEl) {
+    warnEl.style.display = mode === "send" ? "block" : "none";
+  }
   if (progWrap) progWrap.style.display = mode === "send" ? "flex" : "none";
   if (progFill) progFill.style.width = "0%";
   if (progTxt && mode === "send") {
@@ -4560,7 +6035,45 @@ document.getElementById("btnClipColorPick")?.addEventListener("click", (e) => {
   invoke("pick_screen_color").catch(() => {});
 });
 
+let lastShelfClipImgSig = "";
+
+function cancelReleaseShelfClipboardImageDom() {
+  if (shelfClipReleaseTimer !== null) {
+    clearTimeout(shelfClipReleaseTimer);
+    shelfClipReleaseTimer = null;
+  }
+}
+
+function scheduleReleaseShelfClipboardImageDom(delayMs = 15000) {
+  cancelReleaseShelfClipboardImageDom();
+  shelfClipReleaseTimer = setTimeout(() => {
+    shelfClipReleaseTimer = null;
+    if (!isExpanded || mn?.dataset.s !== "shelf") {
+      releaseShelfClipboardImageDom();
+    }
+  }, delayMs);
+}
+
+function releaseShelfClipboardImageDom() {
+  cancelReleaseShelfClipboardImageDom();
+  lastShelfClipImgSig = "";
+  const imgBox = document.getElementById("shelfClipImages");
+  if (imgBox) {
+    imgBox.style.display = "none";
+    imgBox.innerHTML = "";
+  }
+}
+
+function isShelfClipVisible() {
+  return !!(isExpanded && mn && mn.dataset.s === "shelf" && shelfActiveTab === "clip" && settings.clipboard !== false);
+}
+
 async function refreshClipboardImages() {
+  if (settings.clipboard === false) {
+    clipboardImages = [];
+    releaseShelfClipboardImageDom();
+    return;
+  }
   try {
     const imgs = await invoke("list_clipboard_images");
     if (Array.isArray(imgs)) {
@@ -4573,11 +6086,30 @@ async function refreshClipboardImages() {
 function renderClipboardImagesShelf() {
   const imgBox = document.getElementById("shelfClipImages");
   if (!imgBox) return;
-  if (settings.clipboard === false || !Array.isArray(clipboardImages) || clipboardImages.length === 0) {
+  if (settings.clipboard === false) {
+    clipboardImages = [];
+    releaseShelfClipboardImageDom();
+    return;
+  }
+  if (!Array.isArray(clipboardImages) || clipboardImages.length === 0) {
+    lastShelfClipImgSig = "";
     imgBox.style.display = "none";
     imgBox.innerHTML = "";
     return;
   }
+  if (!isShelfClipVisible()) {
+    // Giữ nguyên DOM thumbnail trong tối đa 15s sau khi thu gọn; chỉ hủy khi chuyển tab sang files hoặc hết hạn
+    if (shelfActiveTab !== "clip") {
+      releaseShelfClipboardImageDom();
+    }
+    return;
+  }
+  const sig = clipboardImages.map((img) => `${img.id}:${img.pinned ? 1 : 0}`).join("|");
+  if (sig === lastShelfClipImgSig && imgBox.childElementCount === clipboardImages.length) {
+    imgBox.style.display = "flex";
+    return;
+  }
+  lastShelfClipImgSig = sig;
   imgBox.style.display = "flex";
   imgBox.innerHTML = "";
   clipboardImages.forEach((img) => {
@@ -4586,13 +6118,19 @@ function renderClipboardImagesShelf() {
     card.title = `Ảnh ${img.w}×${img.h} · Bấm để sao chép lại vào Clipboard`;
     const pinSvg = `<span class="ux-ico" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="${img.pinned ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${UX_ICONS.star}</svg></span>`;
     card.innerHTML = `
-      <img src="${img.thumb_b64}" alt="" />
       <span class="sh-clip-img-meta">${img.w}×${img.h}</span>
       <div class="sh-clip-img-acts">
         <button type="button" class="sh-clip-img-btn pin" title="${img.pinned ? "Bỏ ghim" : "Ghim ảnh"}">${pinSvg}</button>
         <button type="button" class="sh-clip-img-btn del" title="Xóa ảnh">×</button>
       </div>
     `;
+    const safeThumb = sanitizeImageDataUrl(img.thumb_b64);
+    if (safeThumb) {
+      const thumbEl = document.createElement("img");
+      thumbEl.alt = "";
+      thumbEl.src = safeThumb;
+      card.prepend(thumbEl);
+    }
     card.addEventListener("click", (e) => {
       if (e.target.closest(".sh-clip-img-btn")) return;
       e.stopPropagation();
@@ -4615,8 +6153,14 @@ function renderClipboardImagesShelf() {
   });
 }
 
-function renderClipboardList() {
+function renderClipboardList(force = false) {
   normalizeClipboardList();
+  if (!force && (!isExpanded || mn?.dataset.s !== "shelf")) {
+    markPageDirty("shelf");
+    return;
+  }
+  pageDirty.shelf = false;
+  pageRendered.shelf = true;
   renderClipboardImagesShelf();
   const countEl = document.getElementById("shelfClipCount");
   if (countEl) countEl.textContent = String(clipboardItems.length + clipboardImages.length);
@@ -4774,7 +6318,7 @@ listen("island-clipboard", (e) => {
   const maxItems = Math.max(5, Math.min(200, Number(settings.clipboardMax) || 50));
   clipboardItems = [...pinnedList, ...recentList.slice(0, maxItems)];
   renderClipboardList();
-  saveClipboardState();
+  if (myWindowLabel === "main") saveClipboardState();
 }).catch(() => {});
 
 function getShelfLocalPaths() {
@@ -4852,7 +6396,13 @@ document.getElementById("btnShelfImgPng")?.addEventListener("click", (e) => {
   runShelfQuickAction("png");
 });
 
-function renderShelf() {
+function renderShelf(force = false) {
+  if (!force && (!isExpanded || mn?.dataset.s !== "shelf")) {
+    markPageDirty("shelf");
+    return;
+  }
+  pageDirty.shelf = false;
+  pageRendered.shelf = true;
   shelfLayer.classList.toggle("has", shelfItems.length > 0);
   const localPaths = getShelfLocalPaths();
   const hasLocal = localPaths.length > 0;
@@ -5015,11 +6565,13 @@ document.getElementById("btnShelfClear").addEventListener("click", (e) => {
   if (shelfActiveTab === "clip") {
     const pinnedOnly = clipboardItems.filter((x) => x.pinned);
     clipboardItems = pinnedOnly;
+    clipboardImages = clipboardImages.filter((x) => x.pinned);
     clipSearchQuery = "";
     const srch = document.getElementById("shelfClipSearch");
     if (srch) srch.value = "";
     renderClipboardList();
     invoke("save_data_file", { filename: "clipboard.txt", content: JSON.stringify(pinnedOnly, null, 2) }).catch(() => {});
+    invoke("clear_clipboard_images", { includePinned: false }).catch(() => {});
     if (pinnedOnly.length > 0) {
       showPetBubble(`Đã dọn lịch sử (giữ ${pinnedOnly.length} mục đã ghim)`);
     }
@@ -5155,9 +6707,17 @@ function savePendingDeletedGoogleIds() {
 }
 
 function queueGoogleTaskDelete(item) {
-  if (item && item.google_id && !pendingDeletedGoogleIds.includes(item.google_id)) {
-    pendingDeletedGoogleIds.push(item.google_id);
-    savePendingDeletedGoogleIds();
+  if (item && item.google_id) {
+    if (!pendingDeletedGoogleIds.includes(item.google_id)) {
+      pendingDeletedGoogleIds.push(item.google_id);
+      savePendingDeletedGoogleIds();
+    }
+    if (myWindowLabel !== "main") {
+      emit("island-google-sync-req", {
+        action: "delete",
+        googleId: item.google_id
+      }).catch(() => {});
+    }
   }
 }
 
@@ -5197,7 +6757,15 @@ async function refreshGoogleTasksStatus() {
 }
 
 function triggerGoogleTasksSync(delayMs = 350) {
-  if (myWindowLabel !== "main" || !googleTasksStatus.connected) return;
+  if (!googleTasksStatus.connected) return;
+  if (myWindowLabel !== "main") {
+    emit("island-google-sync-req", {
+      action: "sync",
+      delayMs,
+      deletedGoogleIds: [...pendingDeletedGoogleIds]
+    }).catch(() => {});
+    return;
+  }
   clearTimeout(googleSyncDebounceTimer);
   googleSyncDebounceTimer = setTimeout(() => {
     googleSyncDebounceTimer = null;
@@ -5258,6 +6826,14 @@ async function syncGoogleTasksNow(silent = true) {
 document.getElementById("btnTodoGoogleSync")?.addEventListener("click", async (e) => {
   e.stopPropagation();
   playTone("tick");
+  if (myWindowLabel !== "main") {
+    emit("island-google-sync-req", {
+      action: "manual_sync",
+      deletedGoogleIds: [...pendingDeletedGoogleIds]
+    }).catch(() => {});
+    showPetBubble(googleTasksStatus.connected ? "Đang đồng bộ Google Tasks..." : "Đang mở liên kết Google Tasks...");
+    return;
+  }
   if (!googleTasksStatus.connected) {
     if (isGoogleTasksSyncing) return;
     const customCid = String(settings.googleClientId || "").trim();
@@ -5304,7 +6880,17 @@ document.getElementById("btnTodoGoogleSync")?.addEventListener("contextmenu", (e
   invoke("open_settings_window").catch(() => {});
 });
 
-function renderTodo() {
+function renderTodo(force = false) {
+  updateStatusRing();
+  if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
+  if (typeof markPageDirty === "function") markPageDirty("today");
+  if (!force && (!isExpanded || mn?.dataset.s !== "todo")) {
+    markPageDirty("todo");
+    return;
+  }
+  pageDirty.todo = false;
+  pageRendered.todo = true;
+
   const doneCount = todoList.filter((t) => t.done).length;
   document.getElementById("todoRatioText").textContent = `${doneCount}/${todoList.length}`;
   const progFill = document.getElementById("todoProgFill");
@@ -5314,9 +6900,6 @@ function renderTodo() {
   }
   const container = document.getElementById("todoListContainer");
   container.innerHTML = "";
-  updateStatusRing();
-  if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
-  if (typeof renderTodayPage === "function") renderTodayPage();
 
   if (todoList.length === 0) {
     const empty = document.createElement("div");
@@ -5401,9 +6984,9 @@ setInterval(() => {
   }
 }, 180000);
 
-// Kiểm tra lịch công việc mỗi 20 giây để báo nhắc khi đến giờ bắt đầu / kết thúc
-setInterval(() => {
-  if (myWindowLabel !== "main") return;
+// Kiểm tra lịch công việc mỗi 20 giây để báo nhắc khi đến giờ bắt đầu / kết thúc (điều phối bởi syncMainTimersAndDemand)
+function checkTodoScheduleReminders() {
+  if (myWindowLabel !== "main" || document.hidden || isFullscreenHidden) return;
   const now = new Date();
   const curMins = now.getHours() * 60 + now.getMinutes();
   const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -5445,7 +7028,7 @@ setInterval(() => {
       triggerPeek("bt", 4200);
     }
   });
-}, 20000);
+}
 
 function saveTodoState() {
   isSavingTodoFromMain = true;
@@ -5598,6 +7181,95 @@ function computeAutoWeatherMapping() {
 }
 
 let lastShellSyncSig = "";
+let lastClipMonitorSent = null;
+let lastClipKeepSent = null;
+let lastTaskbarGlassSig = "";
+let taskbarGlassWasEnabled = false;
+
+function resolveTaskbarGlassThemeColor() {
+  const mode = settings.colorMode === "auto"
+    ? (prefColorMedia?.matches ? "dark" : "light")
+    : (settings.colorMode || "dark");
+  const isLight = mode === "light";
+  const baseRgb = isLight ? [244, 246, 251] : [11, 16, 26];
+  const accentMap = {
+    blue: [10, 132, 255],
+    indigo: [99, 102, 241],
+    purple: [168, 85, 247],
+    pink: [236, 72, 153],
+    red: [239, 68, 68],
+    orange: [249, 115, 22],
+    amber: [245, 158, 11],
+    green: [16, 185, 129],
+    teal: [20, 184, 166],
+    cyan: [6, 182, 212],
+    slate: [100, 116, 139]
+  };
+  const presetMap = {
+    prism: [103, 232, 249],
+    neon: [34, 211, 238],
+    cyber: [0, 245, 212],
+    aurora: [192, 132, 252],
+    obsidian: [167, 139, 250],
+    nebula: [168, 85, 247],
+    emerald: [52, 211, 153],
+    rose: [251, 113, 133],
+    ocean: [56, 189, 248],
+    sunset: [251, 146, 60],
+    crimson: [239, 68, 68],
+    gold: [251, 191, 36],
+    stealth: [148, 163, 184],
+    pixel: [74, 222, 128]
+  };
+  const accKey = String(settings.accentColor || "auto").toLowerCase();
+  const themeKey = String(settings.islandTheme || settings.themePreset || "auto").toLowerCase();
+  const accRgb = accentMap[accKey] || presetMap[themeKey] || [56, 189, 248];
+  const mix = isLight ? 0.14 : 0.18;
+  const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  return `#${toHex(baseRgb[0] * (1 - mix) + accRgb[0] * mix)}${toHex(baseRgb[1] * (1 - mix) + accRgb[1] * mix)}${toHex(baseRgb[2] * (1 - mix) + accRgb[2] * mix)}`;
+}
+
+function syncTaskbarGlassFromSettings(force = false) {
+  if (myWindowLabel !== "main") return;
+  const enabled = !!settings.taskbarGlassEnabled;
+  if (!enabled && !taskbarGlassWasEnabled && !force) return;
+  const rawColor = String(settings.taskbarGlassColor || "#0b101a").trim();
+  const color = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : "#0b101a";
+  const allowedModes = new Set(["default", "tinted", "blur", "dark_glass"]);
+  const mode = allowedModes.has(settings.taskbarGlassMode) ? settings.taskbarGlassMode : "dark_glass";
+  const alpha = Math.max(0, Math.min(255, Math.round(Number(settings.taskbarGlassAlpha ?? 155))));
+  const maximizedAlpha = Math.max(0, Math.min(255, Math.round(Number(settings.taskbarGlassMaxAlpha ?? 168))));
+  const colorSource = settings.taskbarGlassColorSource === "manual" ? "manual" : "theme";
+  const monitorIds = Array.isArray(settings.taskbarGlassMonitors)
+    ? settings.taskbarGlassMonitors.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+  const config = {
+    enabled,
+    mode,
+    color,
+    alpha,
+    colorSource,
+    themeColor: resolveTaskbarGlassThemeColor(),
+    applyAllMonitors: settings.taskbarGlassApplyAll !== false,
+    monitorIds,
+    smartMaximized: !!settings.taskbarGlassSmartMax,
+    maximizedAlpha,
+    pauseFullscreen: settings.taskbarGlassPauseFs !== false,
+    performanceMode: !!settings.taskbarGlassPerfMode,
+    hideBorder: !!settings.taskbarGlassHideBorder
+  };
+  const sig = JSON.stringify(config);
+  if (!force && sig === lastTaskbarGlassSig) return;
+  lastTaskbarGlassSig = sig;
+  if (!enabled) {
+    taskbarGlassWasEnabled = false;
+    invoke("restore_taskbar_glass").catch(() => {});
+  } else {
+    taskbarGlassWasEnabled = true;
+    invoke("configure_taskbar_glass", { config }).catch(() => {});
+  }
+}
+
 const prefColorMedia = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 prefColorMedia?.addEventListener?.("change", () => {
   if (settings.colorMode === "auto") applyColorThemeTokens();
@@ -5628,6 +7300,9 @@ function applySettingsUI(changedKey = "") {
   mn.classList.toggle("reduce-fx", !!settings.reduceEffects);
   mn.classList.toggle("page-icons", !!settings.pageIcons);
   mn.classList.toggle("notch-floating", settings.notchStyle === "floating");
+  if (settings.notchStyle !== "floating" && typeof updateNotchShellSvg === "function") {
+    updateNotchShellSvg(mn.dataset.s || "both");
+  }
   mn.classList.toggle("glass-on", !!settings.glass);
   mn.dataset.visStyle = settings.visualizerStyle || "bars";
   mn.dataset.font = settings.uiFont || "default";
@@ -5644,6 +7319,22 @@ function applySettingsUI(changedKey = "") {
   mn.style.setProperty("--glass-alpha", (tintPct / 100).toFixed(2));
   invoke("set_auto_trim_memory", { enable: settings.autoTrimMemory !== false }).catch(() => {});
   invoke("set_global_hotkeys", { enable: settings.globalHotkeys !== false }).catch(() => {});
+  const clipReenabled = settings.clipboard !== false && lastClipMonitorSent === false;
+  if (typeof settings.clipboard !== "undefined" && (settings.clipboard !== false) !== lastClipMonitorSent) {
+    lastClipMonitorSent = settings.clipboard !== false;
+    invoke("set_clipboard_monitoring", { enable: lastClipMonitorSent }).catch(() => {});
+  }
+  const nextClipKeep = settings.clipboardKeep !== false;
+  if (nextClipKeep !== lastClipKeepSent) {
+    lastClipKeepSent = nextClipKeep;
+    invoke("set_clipboard_keep", { keep: !!settings.clipboardKeep }).catch(() => {});
+  }
+  if (settings.clipboard === false) {
+    clipboardImages = [];
+    releaseShelfClipboardImageDom();
+  } else if (clipReenabled) {
+    refreshClipboardImages();
+  }
   if (settings.audioVisualizer === false || settings.reduceEffects) {
     mn.classList.remove("live-audio-peak");
     mn.style.removeProperty("--pet-beat");
@@ -5678,14 +7369,10 @@ function applySettingsUI(changedKey = "") {
   }
 
   updateStatusRing();
-  if (typeof renderTodayPage === "function") renderTodayPage();
-  if (typeof renderWeatherPage === "function") renderWeatherPage();
+  markAllPagesDirty();
   if (changedKey === "weatherCity" && typeof fetchWeatherLive === "function") {
     fetchWeatherLive(true);
   }
-  if (typeof renderWidgetsPage === "function") renderWidgetsPage();
-  if (typeof renderPrayerPage === "function") renderPrayerPage();
-  renderClipboardList();
 
   // 1. Khi tai thỏ đang thu gọn, áp dụng ngay lập tức chế độ hiển thị thu gọn (Đồng hồ + Pet / Chỉ Pet / Chỉ đồng hồ / Viên thuốc / Mini-Lyrics)
   if (!settings.lyrics) {
@@ -5694,7 +7381,7 @@ function applySettingsUI(changedKey = "") {
   if (typeof renderCapsuleState === "function") {
     renderCapsuleState();
   }
-  if (!isExpanded && ["both", "pet", "idle", "mini-lyrics", "capsule"].includes(mn.dataset.s)) {
+  if (!isExpanded && !isPeekActive() && ["both", "pet", "idle", "mini-lyrics", "capsule"].includes(mn.dataset.s)) {
     const targetClosed = getClosedState();
     if (mn.dataset.s !== targetClosed) {
       showState(targetClosed, 0);
@@ -5729,6 +7416,17 @@ function applySettingsUI(changedKey = "") {
         hideTaskbar: !!settings.hideTaskbar,
         enableIsland: settings.enableIsland !== false
       }).catch(() => {});
+    }
+    if (
+      !changedKey ||
+      changedKey.startsWith("taskbarGlass") ||
+      changedKey === "colorMode" ||
+      changedKey === "accentColor" ||
+      changedKey === "islandTheme" ||
+      changedKey === "themePreset" ||
+      changedKey === "hideTaskbar"
+    ) {
+      syncTaskbarGlassFromSettings();
     }
   }
 
@@ -5770,7 +7468,14 @@ function applySettingsUI(changedKey = "") {
   const effWaterInt = computeEffectiveWaterIntervalMin();
   if (waterData.intervalMin !== effWaterInt) {
     waterData.intervalMin = effWaterInt;
-    waterCountdownSec = effWaterInt * 60;
+    resetWaterDeadline(effWaterInt * 60);
+  } else {
+    if (waterNextRemindAtMs > Date.now() && waterData.reminderOn) {
+    waterCountdownSec = Math.max(1, Math.round((waterNextRemindAtMs - Date.now()) / 1000));
+    syncMainTimersAndDemand();
+  } else {
+    resetWaterDeadline(waterCountdownSec);
+  }
   }
   renderWaterUI();
 
@@ -5840,7 +7545,10 @@ function applySettingsUI(changedKey = "") {
 
   if (typeof syncAiControlsUI === "function") syncAiControlsUI();
   updatePetMood();
-  syncNotchBounds();
+  if (!(motion?.active && motion.mode === "collapse")) {
+    syncNotchBounds();
+  }
+  if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
 }
 
 function buildWeatherSyncSnapshot() {
@@ -5855,6 +7563,13 @@ function buildWeatherSyncSnapshot() {
   };
 }
 
+function scrubSettingsForBroadcast(src) {
+  const copy = Object.assign({}, src || {});
+  delete copy.aiApiKey;
+  delete copy.googleClientSecret;
+  return copy;
+}
+
 function saveSettingsState() {
   isSavingSettingsFromMain = true;
   invoke("save_data_file", {
@@ -5866,7 +7581,7 @@ function saveSettingsState() {
       setTimeout(() => { isSavingSettingsFromMain = false; }, 60);
     });
   emit("island-settings-sync", {
-    settings,
+    settings: scrubSettingsForBroadcast(settings),
     water: { intakeMl: waterData.intakeMl, goalMl: waterData.goalMl },
     weather: buildWeatherSyncSnapshot()
   }).catch(() => {});
@@ -5998,10 +7713,31 @@ listen("island-settings", (e) => {
   }
 }).catch(() => {});
 
-listen("island-file-changed", (e) => {
-  if (isSavingSettingsFromMain) return;
+const MAIN_WATCHED_DATA_FILES = new Set([
+  "settings.txt",
+  "water.txt",
+  "todo.txt",
+  "shelf.txt",
+  "clipboard.txt",
+  "focus.txt",
+  "notifications.txt",
+  "weather.txt",
+  "ai_history.txt"
+]);
+
+listen("island-file-changed", async (e) => {
   const fn = e.payload?.filename;
-  const content = e.payload?.content;
+  if (!fn || !MAIN_WATCHED_DATA_FILES.has(fn)) return;
+  if (fn === "settings.txt" && isSavingSettingsFromMain) return;
+  if (fn === "todo.txt" && isSavingTodoFromMain) return;
+  if (fn === "focus.txt" && isSavingFocusFromMain) return;
+  if (fn === "water.txt" && isSavingWaterFromMain) return;
+  if (fn === "notifications.txt" && isSavingNotifFromMain) return;
+  if (fn === "ai_history.txt" && isSavingAiHistoryFromMain) return;
+  let content = e.payload?.content;
+  if (typeof content !== "string" || content === "") {
+    content = await invoke("load_data_file", { filename: fn }).catch(() => "");
+  }
   if (!content) return;
   try {
     if (fn === "settings.txt") {
@@ -6013,13 +7749,28 @@ listen("island-file-changed", (e) => {
       const parsed = JSON.parse(content);
       if (typeof parsed.intakeMl === "number") waterData.intakeMl = parsed.intakeMl;
       if (Array.isArray(parsed.hourly)) waterData.hourly = parsed.hourly;
+      if (WATER_GOALS.includes(Number(parsed.goalMl))) waterData.goalMl = Number(parsed.goalMl);
+      if (typeof parsed.reminderOn === "boolean") waterData.reminderOn = parsed.reminderOn;
+      if (WATER_INTERVALS.includes(Number(parsed.intervalMin))) waterData.intervalMin = Number(parsed.intervalMin);
+      if (typeof parsed.nextRemindAtMs === "number") {
+        waterData.nextRemindAtMs = parsed.nextRemindAtMs;
+        waterNextRemindAtMs = waterData.reminderOn ? Math.max(0, Number(parsed.nextRemindAtMs) || 0) : 0;
+        waterCountdownSec = waterNextRemindAtMs > Date.now()
+          ? Math.max(1, Math.round((waterNextRemindAtMs - Date.now()) / 1000))
+          : (waterData.intervalMin || 30) * 60;
+      }
       renderWaterUI();
+      if (typeof updateStatusRing === "function") updateStatusRing();
+      if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+      if (typeof renderWidgetsPage === "function") renderWidgetsPage();
     } else if (fn === "todo.txt") {
       if (isSavingTodoFromMain) return;
       const arr = JSON.parse(content);
       if (Array.isArray(arr)) {
         todoList = arr;
         renderTodo();
+        if (typeof renderTodayPage === "function") renderTodayPage();
+        if (typeof updateLiveActivityPill === "function") updateLiveActivityPill();
       }
     } else if (fn === "shelf.txt") {
       const arr = JSON.parse(content);
@@ -6037,12 +7788,58 @@ listen("island-file-changed", (e) => {
       const parsed = JSON.parse(content);
       if (parsed && typeof parsed === "object") {
         Object.assign(focusData, parsed);
+        if (parsed.category && FOCUS_CATEGORIES[parsed.category]) {
+          applyPomoCategory(parsed.category, false);
+        }
+        const sess = parsed.activeSession;
+        if (sess && typeof sess === "object") {
+          if (sess.category && FOCUS_CATEGORIES[sess.category]) {
+            applyPomoCategory(sess.category, false);
+          }
+          pomoCompletedCount = Number(sess.completedCount) || 0;
+          pomoIsBreak = !!sess.isBreak;
+          if (Number(sess.totalSec) >= 60) {
+            pomoTotalSec = Number(sess.totalSec);
+            pomoDefaultSec = pomoTotalSec;
+          }
+          if (sess.running && Number(sess.endEpochMs) > Date.now() + 500) {
+            pomoEndEpochMs = Number(sess.endEpochMs);
+            pomoRemSec = Math.max(1, Math.round((pomoEndEpochMs - Date.now()) / 1000));
+            pomoRunning = true;
+            const mins = Math.round(pomoTotalSec / 60);
+            pomoModeText = pomoIsBreak ? `Đang nghỉ giải lao · ${mins} phút` : `Đang tập trung · ${mins} phút`;
+            startPomoTimerLoop();
+          } else {
+            clearInterval(pomoInterval);
+            pomoInterval = null;
+            clearTimeout(pomoDeadlineTimer);
+            pomoDeadlineTimer = null;
+            pomoEndEpochMs = 0;
+            pomoRunning = false;
+            pomoRemSec = Number(sess.remSec) > 0 ? Math.min(pomoTotalSec, Number(sess.remSec)) : pomoTotalSec;
+            const mins = Math.round(pomoTotalSec / 60);
+            pomoModeText = pomoRemSec < pomoTotalSec
+              ? "Đã tạm dừng đếm ngược"
+              : (pomoIsBreak ? `Nghỉ giải lao · ${mins} phút` : `Thời gian tập trung · ${mins} phút`);
+            if (typeof syncMainTimersAndDemand === "function") syncMainTimersAndDemand();
+          }
+        }
+        renderPomo();
+        if (typeof updateStatusRing === "function") updateStatusRing();
         if (typeof renderWidgetsPage === "function") renderWidgetsPage();
       }
     } else if (fn === "notifications.txt") {
       const arr = JSON.parse(content);
       if (Array.isArray(arr)) {
+        const prevLen = Array.isArray(notifList) ? notifList.length : 0;
         notifList = arr;
+        if (arr.length === 0) {
+          unreadNotifCount = 0;
+          document.getElementById("hdrNotifDot")?.classList.remove("show");
+        } else if (arr.length > prevLen && (!isExpanded || mn.dataset.s !== "today")) {
+          unreadNotifCount += (arr.length - prevLen);
+          document.getElementById("hdrNotifDot")?.classList.add("show");
+        }
         if (typeof renderTodayPage === "function") renderTodayPage();
       }
     } else if (fn === "weather.txt") {
@@ -6052,16 +7849,71 @@ listen("island-file-changed", (e) => {
         if (typeof renderWeatherPage === "function") renderWeatherPage();
         if (typeof renderWidgetsPage === "function") renderWidgetsPage();
       }
+    } else if (fn === "ai_history.txt") {
+      const arr = JSON.parse(content);
+      if (Array.isArray(arr)) {
+        aiChatHistory = arr.slice(-20);
+        if (aiChatHistory.length === 0) {
+          const chatBody = document.getElementById("aiChatBody");
+          if (chatBody) {
+            chatBody.innerHTML = `<div class="ai-msg bot"><div class="ai-msg-text">Xin chào! Tôi là Island AI. Nhập câu hỏi hoặc nhấn Alt+S để chụp màn hình gửi cho tôi.</div></div>`;
+          }
+        } else if (typeof renderSavedAiHistory === "function") {
+          renderSavedAiHistory();
+        }
+      }
     }
   } catch (_) {}
 }).catch(() => {});
 
+listen("island-google-sync-req", (e) => {
+  if (myWindowLabel !== "main") return;
+  const p = e?.payload;
+  if (!p) return;
+  let dirtyDel = false;
+  if (p.googleId && !pendingDeletedGoogleIds.includes(p.googleId)) {
+    pendingDeletedGoogleIds.push(p.googleId);
+    dirtyDel = true;
+  }
+  if (Array.isArray(p.deletedGoogleIds)) {
+    for (const gid of p.deletedGoogleIds) {
+      if (gid && !pendingDeletedGoogleIds.includes(gid)) {
+        pendingDeletedGoogleIds.push(gid);
+        dirtyDel = true;
+      }
+    }
+  }
+  if (dirtyDel) savePendingDeletedGoogleIds();
+  if (p.action === "sync") {
+    triggerGoogleTasksSync(Number(p.delayMs) || 250);
+  } else if (p.action === "manual_sync") {
+    document.getElementById("btnTodoGoogleSync")?.click();
+  }
+}).catch(() => {});
+
 listen("island-action", (e) => {
   const act = e.payload?.type;
+  if (act === "test_alarm") {
+    startAlarmRing("pomo", e.payload?.duration || settings.alarmDuration || 10, e.payload?.style || settings.alarmStyle || "alarm");
+    return;
+  } else if (act === "stop_alarm") {
+    stopAlarmRing();
+    return;
+  } else if (act === "test_mood") {
+    if (myWindowLabel === "main") playTone("pet");
+    triggerPetExpression(
+      e.payload?.mood || "happy",
+      e.payload?.emote || "spark",
+      e.payload?.text || "",
+      2600
+    );
+    return;
+  }
+  if (myWindowLabel !== "main") return;
   if (act === "water_reset") {
     waterData.intakeMl = 0;
     waterData.hourly = [0, 0, 0, 0, 0, 0, 0, 0];
-    waterCountdownSec = (waterData.intervalMin || 30) * 60;
+    resetWaterDeadline((waterData.intervalMin || 30) * 60);
     renderWaterUI("Đã đặt lại lượng nước về 0.0 L");
     saveWaterState();
   } else if (act === "weather_refresh") {
@@ -6077,11 +7929,13 @@ listen("island-action", (e) => {
   } else if (act === "clipboard_clear") {
     const pinnedOnly = clipboardItems.filter((x) => x.pinned);
     clipboardItems = pinnedOnly;
+    clipboardImages = clipboardImages.filter((x) => x.pinned);
     clipSearchQuery = "";
     const srch = document.getElementById("shelfClipSearch");
     if (srch) srch.value = "";
     renderClipboardList();
     invoke("save_data_file", { filename: "clipboard.txt", content: JSON.stringify(pinnedOnly, null, 2) }).catch(() => {});
+    invoke("clear_clipboard_images", { includePinned: false }).catch(() => {});
   } else if (act === "ai_clear_history") {
     if (typeof clearAiChatHistory === "function") clearAiChatHistory();
   } else if (act === "notif_clear") {
@@ -6092,24 +7946,15 @@ listen("island-action", (e) => {
     if (typeof saveNotifState === "function") saveNotifState();
   } else if (act === "google_tasks_sync") {
     if (typeof syncGoogleTasksNow === "function") syncGoogleTasksNow(false);
-  } else if (act === "test_alarm") {
-    startAlarmRing("pomo", e.payload?.duration || settings.alarmDuration || 10, e.payload?.style || settings.alarmStyle || "alarm");
-  } else if (act === "stop_alarm") {
-    stopAlarmRing();
-  } else if (act === "test_mood") {
-    playTone("pet");
-    triggerPetExpression(
-      e.payload?.mood || "happy",
-      e.payload?.emote || "spark",
-      e.payload?.text || "",
-      2600
-    );
+  } else if (act === "focus_toggle") {
+    document.getElementById("btnPomoStart")?.click();
   }
 }).catch(() => {});
 
 listen("island-request-state", () => {
+  if (myWindowLabel !== "main") return;
   emit("island-settings-sync", {
-    settings,
+    settings: scrubSettingsForBroadcast(settings),
     water: { intakeMl: waterData.intakeMl, goalMl: waterData.goalMl },
     weather: buildWeatherSyncSnapshot()
   }).catch(() => {});
@@ -6239,10 +8084,15 @@ function syncAiControlsUI() {
 function saveAiHistoryState() {
   if (settings.aiSaveHistory === false) return;
   const trimmed = aiChatHistory.slice(-20);
+  isSavingAiHistoryFromMain = true;
   invoke("save_data_file", {
     filename: "ai_history.txt",
     content: JSON.stringify(trimmed, null, 2)
-  }).catch(() => {});
+  })
+    .catch(() => {})
+    .finally(() => {
+      setTimeout(() => { isSavingAiHistoryFromMain = false; }, 60);
+    });
 }
 
 function attachCopyButtonToBotMsg(botMsg, getRawText) {
@@ -6388,6 +8238,118 @@ listen("island-ai-stream", (e) => {
   }
 }).catch(() => {});
 
+function safeEvalCalcExpr(rawExpr) {
+  const s = String(rawExpr || "").trim();
+  if (!s || !/[0-9]/.test(s)) return null;
+
+  const tokens = [];
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if ((ch >= "0" && ch <= "9") || ch === ".") {
+      const numMatch = s.slice(i).match(/^(?:\d+(?:\.\d+)?|\.\d+)/);
+      if (!numMatch) return null;
+      const numVal = Number(numMatch[0]);
+      if (!Number.isFinite(numVal)) return null;
+      tokens.push({ type: "num", value: numVal });
+      i += numMatch[0].length;
+      continue;
+    }
+    if (ch === "*" && s[i + 1] === "*") {
+      tokens.push({ type: "op", value: "**" });
+      i += 2;
+      continue;
+    }
+    if ("+-*/%^()".includes(ch)) {
+      tokens.push({ type: ch === "(" || ch === ")" ? ch : "op", value: ch });
+      i++;
+      continue;
+    }
+    return null;
+  }
+
+  if (tokens.length === 0) return null;
+  let pos = 0;
+  const peek = () => tokens[pos] || null;
+  const next = () => tokens[pos++] || null;
+
+  function parseExpr() {
+    return parseAddSub();
+  }
+
+  function parseAddSub() {
+    let left = parseMulDiv();
+    while (true) {
+      const t = peek();
+      if (!t || t.type !== "op" || (t.value !== "+" && t.value !== "-")) break;
+      next();
+      const right = parseMulDiv();
+      left = t.value === "+" ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseMulDiv() {
+    let left = parseUnary();
+    while (true) {
+      const t = peek();
+      if (!t || t.type !== "op" || (t.value !== "*" && t.value !== "/" && t.value !== "%")) break;
+      next();
+      const right = parseUnary();
+      if (t.value === "*") left *= right;
+      else if (t.value === "/") left /= right;
+      else left %= right;
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    const t = peek();
+    if (t && t.type === "op" && (t.value === "+" || t.value === "-")) {
+      next();
+      const val = parseUnary();
+      return t.value === "-" ? -val : val;
+    }
+    return parsePower();
+  }
+
+  function parsePower() {
+    const base = parsePrimary();
+    const t = peek();
+    if (t && t.type === "op" && (t.value === "^" || t.value === "**")) {
+      next();
+      const exp = parseUnary();
+      return Math.pow(base, exp);
+    }
+    return base;
+  }
+
+  function parsePrimary() {
+    const t = next();
+    if (!t) throw new Error("Unexpected end");
+    if (t.type === "num") return t.value;
+    if (t.type === "(") {
+      const val = parseExpr();
+      const close = next();
+      if (!close || close.type !== ")") throw new Error("Expected )");
+      return val;
+    }
+    throw new Error("Unexpected token");
+  }
+
+  try {
+    const val = parseExpr();
+    if (pos !== tokens.length) return null;
+    return typeof val === "number" && Number.isFinite(val) ? val : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function sendAiPrompt(customText = "") {
   const inputEl = document.getElementById("aiInputPrompt");
   let prompt = (customText || inputEl?.value || "").trim();
@@ -6463,16 +8425,18 @@ async function sendAiPrompt(customText = "") {
   if (currentAttachments.length === 0) {
     const mathMatch = prompt.match(/^(\/calc\s+)?([0-9+\-*/().\s^%]+)$/);
     if (mathMatch && mathMatch[2] && /[0-9]/.test(mathMatch[2])) {
-      try {
-        const cleanExpr = mathMatch[2].replace(/\^/g, "**");
-        const ans = Function(`'use strict'; return (${cleanExpr})`)();
+      const ans = safeEvalCalcExpr(mathMatch[2]);
+      if (ans !== null && Number.isFinite(ans)) {
+        const formatted = Number(ans.toFixed(8)).toString();
         botMsg.className = "ai-msg bot";
-        botMsg.innerHTML = `<strong>Kết quả:</strong> ${ans}`;
-        aiChatHistory.push({ role: "bot", text: `Kết quả: ${ans}`, reasoning: "" });
+        const label = document.createElement("strong");
+        label.textContent = "Kết quả: ";
+        botMsg.replaceChildren(label, document.createTextNode(formatted));
+        aiChatHistory.push({ role: "bot", text: `Kết quả: ${formatted}`, reasoning: "" });
         saveAiHistoryState();
         chatBody.scrollTop = chatBody.scrollHeight;
         return;
-      } catch (_) {}
+      }
     }
 
     if (prompt.startsWith("/count ")) {
@@ -6890,11 +8854,7 @@ function initAiAssistantUI() {
           const now = Date.now();
           if (now - lastSyncTime > 120) {
             lastSyncTime = now;
-            invoke("set_notch_bounds", {
-              width: lastW * u,
-              height: lastH * u,
-              expanded: true
-            }).catch(() => {});
+            sendNotchBounds(lastW * u, lastH * u, true, u);
           }
         });
       }
@@ -6929,10 +8889,15 @@ function initAiAssistantUI() {
 // 11. TRANG HÔM NAY & THÔNG BÁO, TRANG TIỆN ÍCH ĐÔI (8 WIDGETS), GIỜ CẦU NGUYỆN (ISLAND 1.2.0)
 // ============================================================
 function saveNotifState() {
+  isSavingNotifFromMain = true;
   invoke("save_data_file", {
     filename: "notifications.txt",
     content: JSON.stringify(notifList.slice(0, 40), null, 2)
-  }).catch(() => {});
+  })
+    .catch(() => {})
+    .finally(() => {
+      setTimeout(() => { isSavingNotifFromMain = false; }, 60);
+    });
 }
 
 function pushAppNotification(icon, title, sub = "", showPreview = true) {
@@ -6989,7 +8954,14 @@ function getWeekDates(baseDate = new Date()) {
   return res;
 }
 
-function renderTodayPage() {
+function renderTodayPage(force = false) {
+  if (!force && (!isExpanded || mn?.dataset.s !== "today")) {
+    markPageDirty("today");
+    return;
+  }
+  pageDirty.today = false;
+  pageRendered.today = true;
+
   const stripEl = document.getElementById("todayWeekStrip");
   const summaryEl = document.getElementById("todayTaskSummary");
   const tasksEl = document.getElementById("todayMiniTasks");
@@ -7426,7 +9398,14 @@ function buildWidgetHTML(type, side) {
   `;
 }
 
-function renderWidgetsPage() {
+function renderWidgetsPage(force = false) {
+  if (!force && (!isExpanded || mn?.dataset.s !== "widgets")) {
+    markPageDirty("widgets");
+    return;
+  }
+  pageDirty.widgets = false;
+  pageRendered.widgets = true;
+
   const leftEl = document.getElementById("widgetCardLeft");
   const rightEl = document.getElementById("widgetCardRight");
   if (!leftEl || !rightEl) return;
@@ -7522,7 +9501,14 @@ function quadBezierPoint(t, p0, p1, p2) {
   };
 }
 
-function renderPrayerPage() {
+function renderPrayerPage(force = false) {
+  if (!force && (!isExpanded || mn?.dataset.s !== "prayer")) {
+    markPageDirty("prayer");
+    return;
+  }
+  pageDirty.prayer = false;
+  pageRendered.prayer = true;
+
   const rowEl = document.getElementById("prayerTimesRow");
   const arcWrap = document.getElementById("prayerArcWrap");
   const cityEl = document.getElementById("prayerCityBadge");
@@ -7904,7 +9890,7 @@ async function fetchWeatherLive(force = false) {
     renderWeatherPage();
     renderWidgetsPage();
     emit("island-settings-sync", {
-      settings,
+      settings: scrubSettingsForBroadcast(settings),
       water: { intakeMl: waterData.intakeMl, goalMl: waterData.goalMl },
       weather: buildWeatherSyncSnapshot()
     }).catch(() => {});
@@ -7936,10 +9922,25 @@ function resolveEffectiveWeatherTheme() {
   return computeAutoWeatherMapping().wthTheme;
 }
 
-function renderWeatherPage() {
+function renderWeatherPage(force = false) {
   const info = decodeWmoWeather(weatherData.wmoCode, weatherData.isDay);
   const tempStr = formatTempVal(weatherData.tempC, true);
   const cityLabel = weatherData.city || (settings.weatherCity === "Auto" ? "Tự động" : (settings.weatherCity || "Hà Nội"));
+
+  // Cập nhật pill thời tiết trên thanh Header Dynamic Island
+  const hdrBadge = document.getElementById("hdrWeatherBadge");
+  if (hdrBadge) {
+    hdrBadge.style.display = settings.weatherHeaderBadge === false ? "none" : "";
+    hdrBadge.innerHTML = `${uxIcon(info.icon, 12)} ${escapeHtml(formatTempVal(weatherData.tempC, true))}`;
+    hdrBadge.title = `Thời tiết ${cityLabel}: ${info.desc} (${tempStr}) · Bấm để mở chi tiết`;
+  }
+
+  if (!force && (!isExpanded || mn?.dataset.s !== "weather")) {
+    markPageDirty("weather");
+    return;
+  }
+  pageDirty.weather = false;
+  pageRendered.weather = true;
 
   const autoMap = computeAutoWeatherMapping();
   const isAutoWth = !settings.weatherTheme || settings.weatherTheme === "auto";
@@ -7960,14 +9961,6 @@ function renderWeatherPage() {
     wthThemeBtn.title = isAutoWth
       ? `Đang để Tự động theo thời tiết hiện tại (${cityLabel}: ${info.desc}, ${tempStr})\n→ Đã tự động bật chủ đề: ${effThemeObj.name}\n• Bấm chuột trái để chọn cố định 1 trong 13 chủ đề bầu trời\n• Bấm chuột phải để mở Cài đặt Thời tiết`
       : `Theme Thời tiết cố định: ${selThemeObj.name}\n• Bấm chuột trái để đổi chủ đề (hoặc quay về Tự động)\n• Bấm chuột phải để mở Cài đặt Thời tiết`;
-  }
-
-  // Cập nhật pill thời tiết trên thanh Header Dynamic Island
-  const hdrBadge = document.getElementById("hdrWeatherBadge");
-  if (hdrBadge) {
-    hdrBadge.style.display = settings.weatherHeaderBadge === false ? "none" : "";
-    hdrBadge.innerHTML = `${uxIcon(info.icon, 12)} ${escapeHtml(formatTempVal(weatherData.tempC, true))}`;
-    hdrBadge.title = `Thời tiết ${cityLabel}: ${info.desc} (${tempStr}) · Bấm để mở chi tiết`;
   }
 
   const cityBadge = document.getElementById("weatherCityBadge");
@@ -8267,6 +10260,11 @@ listen("island-google-tasks-auth", (e) => {
         settings._v127AutoGpsAndAiMigrated = true;
         saveSettingsState();
       }
+      if (loaded.taskbarGlassSmartMax === true && loaded.taskbarGlassMaxAlpha === 228) {
+        settings.taskbarGlassSmartMax = false;
+        settings.taskbarGlassMaxAlpha = 168;
+        saveSettingsState();
+      }
     } else {
       settings._v121PageTogglesMigrated = true;
       settings._v122VnClockMigrated = true;
@@ -8293,8 +10291,8 @@ listen("island-google-tasks-auth", (e) => {
     }
   }
 
-  // Xóa khay tệp khi khởi động nếu bật tuỳ chọn shelfClear
-  if (settings.shelfClear) {
+  // Xóa khay tệp khi khởi động nếu bật tuỳ chọn shelfClear (chỉ cửa sổ chính)
+  if (myWindowLabel === "main" && settings.shelfClear) {
     shelfItems = [];
     saveShelfState();
   }
@@ -8329,7 +10327,12 @@ listen("island-google-tasks-auth", (e) => {
         waterData.reminderOn = parsed.reminderOn ?? true;
         waterData.intervalMin = WATER_INTERVALS.includes(Number(parsed.intervalMin)) ? Number(parsed.intervalMin) : 30;
       }
-      waterCountdownSec = (waterData.intervalMin || 30) * 60;
+      if (Number(parsed.nextRemindAtMs) > Date.now() + 1000 && waterData.reminderOn) {
+        waterNextRemindAtMs = Number(parsed.nextRemindAtMs);
+        waterCountdownSec = Math.max(1, Math.round((waterNextRemindAtMs - Date.now()) / 1000));
+      } else {
+        waterCountdownSec = (waterData.intervalMin || 30) * 60;
+      }
     }
   } catch (_) {}
 
@@ -8416,6 +10419,7 @@ listen("island-google-tasks-auth", (e) => {
     if (sess.running && Number(sess.endEpochMs) > Date.now() + 1000) {
       pomoRemSec = Math.max(1, Math.round((Number(sess.endEpochMs) - Date.now()) / 1000));
       pomoRunning = true;
+      pomoEndEpochMs = Number(sess.endEpochMs);
       pomoModeText = pomoIsBreak
         ? `Đang nghỉ giải lao · ${Math.round(pomoTotalSec / 60)} phút`
         : `Đang tập trung · ${Math.round(pomoTotalSec / 60)} phút`;
@@ -8426,20 +10430,21 @@ listen("island-google-tasks-auth", (e) => {
       pomoModeText = "Đã tạm dừng đếm ngược";
     }
   }
+  if (waterNextRemindAtMs > Date.now() && waterData.reminderOn) {
+    waterCountdownSec = Math.max(1, Math.round((waterNextRemindAtMs - Date.now()) / 1000));
+    syncMainTimersAndDemand();
+  } else {
+    resetWaterDeadline(waterCountdownSec);
+  }
   renderPomo();
-  renderWaterUI();
-  renderShelf();
-  renderClipboardList();
-  renderTodo();
-  renderTodayPage();
-  renderWeatherPage();
-  renderWidgetsPage();
-  renderPrayerPage();
+  updateStatusRing();
   initAiAssistantUI();
   renderSavedAiHistory();
   updateLiveActivityPill();
   renderCapsuleState();
   showState(getClosedState(), 0);
+  syncMainTimersAndDemand();
+  scheduleStartupPrewarmActivePages(450);
   fetchWeatherLive(false);
   fetchCalendarAgenda();
   refreshClipboardImages();
@@ -8453,3 +10458,37 @@ listen("island-google-tasks-auth", (e) => {
     }
   });
 })();
+
+// Native Island Music keeps playing when its library window is closed.
+document.getElementById("btnOpenMusicLibrary")?.addEventListener("click", () => invoke("open_music_window").catch(() => {}));
+document.getElementById("musicSourceBadge")?.addEventListener("click", async () => {
+  const state = await invoke("music_state", { full: false }).catch(() => null);
+  if (!state) return;
+  await invoke("music_action", {action:"source",name:state.source === "island" ? "system" : "island",trackId:null,ids:null,value:null}).catch(() => {});
+  lastThumbSongKey = "";
+});
+
+listen("island-music-source", () => {
+  musicSourceEpoch++;
+  lastThumbSongKey = "";
+  lastFetchedSongKey = "";
+  setTimeout(pollSystemMedia, 120);
+}).catch(() => {});
+
+// Desktop lyric widgets reuse the main window's existing lyrics permission.
+// Requests cannot supply arbitrary song metadata or expand the IPC allowlist.
+let desktopLyricsRelay = {key:"", pending:null};
+listen("island-widget-lyrics-request", async event => {
+  const key = `${mediaState.title || ""}|${mediaState.artist || ""}`;
+  if (!mediaState.hasSession || typeof event?.payload?.key !== "string" || event.payload.key !== key) return;
+  if (desktopLyricsRelay.key !== key || !desktopLyricsRelay.pending) {
+    const title = mediaState.title || "", artist = mediaState.artist || "", durationSecs = mediaState.dur || 0;
+    desktopLyricsRelay = {key, pending: invoke("fetch_lyrics_smart", {title,artist,durationSecs,forceRefresh:false})
+      .then(result => (Array.isArray(result?.lines) ? result.lines : []).slice(0,2000)
+        .map(line=>({time:Math.max(0,Number(line.time)||0),text:String(line.text||"").slice(0,500)})).filter(line=>line.text))
+      .catch(()=>[])};
+  }
+  const pending = desktopLyricsRelay.pending;
+  const lines = await pending;
+  if (desktopLyricsRelay.key === key) emit("island-widget-lyrics", {key,lines}).catch(()=>{});
+}).catch(()=>{});
