@@ -24,6 +24,11 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  opacity: 1;
+  transition: opacity 220ms var(--ease-close, ease);
+}
+.ov-backdrop[data-closing] {
+  opacity: 0;
 }
 
 .ov-backdrop.mode-quick_panel {
@@ -135,7 +140,7 @@ html[data-theme-mode="light"] .ov-backdrop.mode-overview {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.16s var(--spring-phy), background 0.15s ease;
+  transition: transform var(--dur-hover, 150ms) var(--ease-open, var(--spring-phy)), background var(--dur-hover, 150ms) ease;
 }
 .ov-icon-btn:hover {
   background: var(--card-bg-hover);
@@ -164,7 +169,7 @@ html[data-theme-mode="light"] .ov-backdrop.mode-overview {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s var(--spring-phy);
+  transition: background var(--dur-hover, 150ms) ease, border-color var(--dur-hover, 150ms) ease, transform var(--dur-hover, 150ms) var(--ease-open, var(--spring-phy));
 }
 .ov-chip-btn:hover {
   background: var(--card-bg-hover);
@@ -1329,4 +1334,31 @@ html[data-theme-mode="light"] .qs-row:hover {
   font-weight: 600;
   z-index: 20;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-backdrop,
+  .ov-panel,
+  .ov-search,
+  .ov-full,
+  .ov-icon-btn,
+  .ov-chip-btn,
+  .qp-tile,
+  .qp-audio-dev-btn,
+  .qp-picker-row,
+  .qs-tab,
+  .qs-row,
+  .ag-card,
+  .ovw-win,
+  .u046-hl,
+  .u017-bubble {
+    transition-duration: 0.001ms !important;
+    animation: none !important;
+    animation-iteration-count: 1 !important;
+  }
+  .ov-icon-btn:hover,
+  .ag-card:hover,
+  .ovw-win:hover {
+    transform: none !important;
+  }
 }
