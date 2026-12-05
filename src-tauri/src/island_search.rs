@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::core::{w, HSTRING, PCWSTR};
@@ -11,7 +12,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppBGRA,
-    IWICImagingFactory, WICBitmapEncoderNoCache,
+    IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapEncoderNoCache,
+    WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile,
@@ -194,11 +196,29 @@ pub fn format_number(v: f64) -> String {
 // ============================================================
 // 2. WIC PNG ENCODER + SHELL ICON EXTRACTION CACHE
 // ============================================================
+struct ComInitGuard(bool);
+
+impl ComInitGuard {
+    unsafe fn enter_mta() -> Self {
+        let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        Self(hr == S_OK || hr == S_FALSE)
+    }
+}
+
+impl Drop for ComInitGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
 pub fn bgra_to_png_data_url(w: u32, h: u32, bgra: &[u8]) -> Option<String> {
     if w == 0 || h == 0 || bgra.len() < (w * h * 4) as usize {
         return None;
     }
     unsafe {
+        let _com = ComInitGuard::enter_mta();
         let factory: IWICImagingFactory =
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
         let bmp = factory
@@ -234,7 +254,119 @@ pub fn bgra_to_png_data_url(w: u32, h: u32, bgra: &[u8]) -> Option<String> {
     }
 }
 
-static ICON_CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+pub fn resize_encoded_image_to_png_data_url(bytes: &[u8], max_side: u32) -> Option<String> {
+    if bytes.is_empty() || max_side == 0 {
+        return None;
+    }
+    let (w, h, buf) = unsafe {
+        let _com = ComInitGuard::enter_mta();
+        let stream = SHCreateMemStream(Some(bytes))?;
+        let factory: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let decoder = factory
+            .CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)
+            .ok()?;
+        let frame = decoder.GetFrame(0).ok()?;
+        let conv = factory.CreateFormatConverter().ok()?;
+        conv.Initialize(
+            &frame,
+            &GUID_WICPixelFormat32bppBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.0,
+            WICBitmapPaletteTypeMedianCut,
+        )
+        .ok()?;
+        let (mut w, mut h) = (0u32, 0u32);
+        conv.GetSize(&mut w, &mut h).ok()?;
+        if w == 0 || h == 0 || w > 8192 || h > 8192 {
+            return None;
+        }
+        let stride = w.checked_mul(4)?;
+        let total = (stride as usize).checked_mul(h as usize)?;
+        let mut buf = vec![0u8; total];
+        conv.CopyPixels(std::ptr::null(), stride, &mut buf).ok()?;
+        (w, h, buf)
+    };
+    let (fw, fh, fbgra) = if w.max(h) > max_side {
+        fit_bgra(w, h, buf, max_side)
+    } else {
+        (w, h, buf)
+    };
+    bgra_to_png_data_url(fw, fh, &fbgra)
+}
+
+const ICON_CACHE_MAX_BYTES: usize = 4 * 1024 * 1024;
+const ICON_CACHE_MAX_ENTRIES: usize = 240;
+
+struct IconCacheEntry {
+    value: String,
+    last_seq: u64,
+    bytes: usize,
+}
+
+struct IconLruCache {
+    map: HashMap<String, IconCacheEntry>,
+    total_bytes: usize,
+    seq: u64,
+    max_bytes: usize,
+    max_entries: usize,
+}
+
+impl IconLruCache {
+    fn new(max_bytes: usize, max_entries: usize) -> Self {
+        Self {
+            map: HashMap::new(),
+            total_bytes: 0,
+            seq: 0,
+            max_bytes,
+            max_entries,
+        }
+    }
+
+    fn get(&mut self, key: &str) -> Option<&str> {
+        let next_seq = self.seq.wrapping_add(1);
+        let entry = self.map.get_mut(key)?;
+        self.seq = next_seq;
+        entry.last_seq = next_seq;
+        Some(&entry.value)
+    }
+
+    fn insert(&mut self, key: String, value: String) {
+        if let Some(old) = self.map.remove(&key) {
+            self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
+        }
+        let bytes = value.len();
+        if bytes > self.max_bytes {
+            return;
+        }
+        self.seq = self.seq.wrapping_add(1);
+        self.total_bytes = self.total_bytes.saturating_add(bytes);
+        self.map.insert(
+            key,
+            IconCacheEntry {
+                value,
+                last_seq: self.seq,
+                bytes,
+            },
+        );
+        while self.total_bytes > self.max_bytes || self.map.len() > self.max_entries {
+            let Some(victim_key) = self
+                .map
+                .iter()
+                .min_by_key(|(_, e)| e.last_seq)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            if let Some(removed) = self.map.remove(&victim_key) {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.bytes);
+            }
+        }
+    }
+}
+
+static ICON_CACHE: Mutex<Option<IconLruCache>> = Mutex::new(None);
 
 fn fit_bgra(w: u32, h: u32, bgra: Vec<u8>, px: u32) -> (u32, u32, Vec<u8>) {
     if w <= px && h <= px {
@@ -282,85 +414,77 @@ pub fn get_shell_icon_data_url(path: &str, px: i32, thumb: bool) -> Option<Strin
     }
     let key = format!("{}|{}|{}", clean.to_lowercase(), px, thumb);
     if let Ok(mut g) = ICON_CACHE.lock() {
-        if let Some(hit) = g.get_or_insert_with(HashMap::new).get(&key) {
-            return (!hit.is_empty()).then(|| hit.clone());
+        let cache = g.get_or_insert_with(|| IconLruCache::new(ICON_CACHE_MAX_BYTES, ICON_CACHE_MAX_ENTRIES));
+        if let Some(hit) = cache.get(&key) {
+            return (!hit.is_empty()).then(|| hit.to_string());
         }
     }
 
     let url = unsafe {
-        let com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let res = (|| -> Option<String> {
-            let factory: IShellItemImageFactory =
-                SHCreateItemFromParsingName(&HSTRING::from(clean), None).ok()?;
-            let req = (px * 2).clamp(48, 256);
-            let flags = if thumb {
-                SIIGBF_RESIZETOFIT | SIIGBF_BIGGERSIZEOK
-            } else {
-                SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK
-            };
-            let hbmp = factory
-                .GetImage(SIZE { cx: req, cy: req }, flags)
-                .or_else(|_| factory.GetImage(SIZE { cx: req, cy: req }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK))
-                .ok()?;
-            let mut bm = BITMAP::default();
-            let got = GetObjectW(
-                HGDIOBJ(hbmp.0),
-                std::mem::size_of::<BITMAP>() as i32,
-                Some(&mut bm as *mut _ as *mut _),
-            );
-            if got == 0 || bm.bmWidth <= 0 || bm.bmHeight <= 0 {
-                let _ = DeleteObject(HGDIOBJ(hbmp.0));
-                return None;
-            }
-            let (w, h) = (bm.bmWidth as u32, bm.bmHeight as u32);
-            let mut info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: w as i32,
-                    biHeight: -(h as i32),
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let mut buf = vec![0u8; (w * h * 4) as usize];
-            let dc = GetDC(None);
-            let lines = GetDIBits(
-                dc,
-                hbmp,
-                0,
-                h,
-                Some(buf.as_mut_ptr() as *mut _),
-                &mut info,
-                DIB_RGB_COLORS,
-            );
-            ReleaseDC(None, dc);
+        let _com = ComInitGuard::enter_mta();
+        let factory: IShellItemImageFactory =
+            SHCreateItemFromParsingName(&HSTRING::from(clean), None).ok()?;
+        let req = (px * 2).clamp(48, 256);
+        let flags = if thumb {
+            SIIGBF_RESIZETOFIT | SIIGBF_BIGGERSIZEOK
+        } else {
+            SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK
+        };
+        let hbmp = factory
+            .GetImage(SIZE { cx: req, cy: req }, flags)
+            .or_else(|_| factory.GetImage(SIZE { cx: req, cy: req }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK))
+            .ok()?;
+        let mut bm = BITMAP::default();
+        let got = GetObjectW(
+            HGDIOBJ(hbmp.0),
+            std::mem::size_of::<BITMAP>() as i32,
+            Some(&mut bm as *mut _ as *mut _),
+        );
+        if got == 0 || bm.bmWidth <= 0 || bm.bmHeight <= 0 {
             let _ = DeleteObject(HGDIOBJ(hbmp.0));
-            if lines == 0 {
-                return None;
-            }
-            if buf.chunks_exact(4).all(|p| p[3] == 0) {
-                for p in buf.chunks_exact_mut(4) {
-                    p[3] = 255;
-                }
-            }
-            let (fw, fh, fbgra) = fit_bgra(w, h, buf, px.clamp(16, 128) as u32);
-            bgra_to_png_data_url(fw, fh, &fbgra)
-        })();
-        if com {
-            CoUninitialize();
+            return None;
         }
-        res
+        let (w, h) = (bm.bmWidth as u32, bm.bmHeight as u32);
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w as i32,
+                biHeight: -(h as i32),
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut buf = vec![0u8; (w * h * 4) as usize];
+        let dc = GetDC(None);
+        let lines = GetDIBits(
+            dc,
+            hbmp,
+            0,
+            h,
+            Some(buf.as_mut_ptr() as *mut _),
+            &mut info,
+            DIB_RGB_COLORS,
+        );
+        ReleaseDC(None, dc);
+        let _ = DeleteObject(HGDIOBJ(hbmp.0));
+        if lines == 0 {
+            return None;
+        }
+        if buf.chunks_exact(4).all(|p| p[3] == 0) {
+            for p in buf.chunks_exact_mut(4) {
+                p[3] = 255;
+            }
+        }
+        let (fw, fh, fbgra) = fit_bgra(w, h, buf, px.clamp(16, 128) as u32);
+        bgra_to_png_data_url(fw, fh, &fbgra)
     };
 
     if let Ok(mut g) = ICON_CACHE.lock() {
-        let map = g.get_or_insert_with(HashMap::new);
-        if map.len() > 300 {
-            map.clear();
-        }
-        map.insert(key, url.clone().unwrap_or_default());
+        let cache = g.get_or_insert_with(|| IconLruCache::new(ICON_CACHE_MAX_BYTES, ICON_CACHE_MAX_ENTRIES));
+        cache.insert(key, url.clone().unwrap_or_default());
     }
     url
 }
@@ -706,21 +830,159 @@ pub enum ClipboardCapture {
 
 const CF_UNICODETEXT_ID: u32 = 13;
 const CF_DIB_ID: u32 = 8;
-const MAX_CLIP_IMAGES: usize = 8;
+const MAX_CLIP_IMAGES: usize = 12;
 const MAX_PINNED_IMAGES: usize = 20;
+const CLIP_THUMB_CACHE_BUDGET_BYTES: usize = 12 * 1024 * 1024;
+const CLIP_DISK_UNPINNED_BUDGET_BYTES: usize = 128 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+struct ClipImageRecord {
+    id: u64,
+    w: u32,
+    h: u32,
+    pinned: bool,
+    at: u64,
+    dib_bytes: usize,
+    thumb_b64: Option<String>,
+    thumb_bytes: usize,
+}
 
 static CLIP_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
-static CLIP_IMAGES: Mutex<Vec<(u64, Vec<u8>, ClipboardImageItem)>> = Mutex::new(Vec::new());
+static CLIP_IMAGES: Mutex<Vec<ClipImageRecord>> = Mutex::new(Vec::new());
 static PINNED_IDS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+pub static CLIPBOARD_KEEP_ENABLED: AtomicBool = AtomicBool::new(true);
+
+pub fn set_clipboard_keep_enabled(keep: bool) {
+    CLIPBOARD_KEEP_ENABLED.store(keep, Ordering::Relaxed);
+}
+
+fn parse_clip_id(id_str: &str) -> Result<u64, String> {
+    let clean = id_str.trim();
+    if clean.is_empty() || !clean.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("ID ảnh không hợp lệ".to_string());
+    }
+    clean.parse::<u64>().map_err(|_| "ID ảnh không hợp lệ".to_string())
+}
+
+fn clip_pinned_path(dir: &Path, id: u64) -> PathBuf {
+    dir.join("clip").join(format!("{id}.dib"))
+}
+
+fn clip_cache_path(dir: &Path, id: u64) -> PathBuf {
+    dir.join("clip_cache").join(format!("{id}.dib"))
+}
+
+fn write_dib_atomic(path: &Path, dib: &[u8]) -> Result<(), String> {
+    let Some(parent) = path.parent() else {
+        return Err("Đường dẫn lưu ảnh không hợp lệ".into());
+    };
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("dib.tmp");
+    if let Err(e) = std::fs::write(&tmp, dib) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
+fn remove_dib_files(dir: &Path, id: u64) {
+    for p in [
+        clip_pinned_path(dir, id),
+        clip_pinned_path(dir, id).with_extension("dib.tmp"),
+        clip_cache_path(dir, id),
+        clip_cache_path(dir, id).with_extension("dib.tmp"),
+    ] {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+fn decode_dib_to_thumb_data_url(dib: &[u8]) -> Option<(u32, u32, String)> {
+    let (dw, dh, bgra) = dib_to_bgra(dib)?;
+    let (tw, th, thumb) = thumbnail_bgra(&bgra, dw, dh, 180);
+    drop(bgra);
+    let thumb_b64 = bgra_to_png_data_url(tw, th, &thumb)?;
+    Some((dw, dh, thumb_b64))
+}
+
+fn enforce_thumb_ram_budget(records: &mut [ClipImageRecord], budget_bytes: usize) {
+    let mut total: usize = records.iter().map(|r| r.thumb_bytes).sum();
+    while total > budget_bytes {
+        let victim_idx = records
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !r.pinned && (r.thumb_b64.is_some() || r.thumb_bytes > 0))
+            .min_by_key(|(idx, r)| (r.at, std::cmp::Reverse(*idx)))
+            .map(|(idx, _)| idx)
+            .or_else(|| {
+                records
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| r.pinned && (r.thumb_b64.is_some() || r.thumb_bytes > 0))
+                    .min_by_key(|(idx, r)| (r.at, std::cmp::Reverse(*idx)))
+                    .map(|(idx, _)| idx)
+            });
+        let Some(idx) = victim_idx else { break };
+        total = total.saturating_sub(records[idx].thumb_bytes);
+        records[idx].thumb_b64 = None;
+        records[idx].thumb_bytes = 0;
+    }
+}
+
+fn enforce_unpinned_limits(records: &mut Vec<ClipImageRecord>, pins: &[u64]) -> Vec<u64> {
+    let mut unpinned_count = 0usize;
+    let mut unpinned_disk_bytes = 0usize;
+    let mut evicted = Vec::new();
+    records.retain(|rec| {
+        if pins.contains(&rec.id) || rec.pinned {
+            return true;
+        }
+        unpinned_count += 1;
+        unpinned_disk_bytes = unpinned_disk_bytes.saturating_add(rec.dib_bytes);
+        if unpinned_count <= MAX_CLIP_IMAGES && unpinned_disk_bytes <= CLIP_DISK_UNPINNED_BUDGET_BYTES
+        {
+            true
+        } else {
+            evicted.push(rec.id);
+            false
+        }
+    });
+    evicted
+}
+
+fn sweep_clip_cache_dir(data_dir: &Path) {
+    let cache_dir = data_dir.join("clip_cache");
+    let Ok(entries) = std::fs::read_dir(&cache_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
 
 pub fn init_clip_store(data_dir: PathBuf) {
     if let Ok(mut d) = CLIP_DIR.lock() {
         *d = Some(data_dir.clone());
     }
-    let pins_path = data_dir.join("clip_pins.txt");
-    if let Ok(text) = std::fs::read_to_string(&pins_path) {
+    {
         let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
         let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        pins.clear();
+        imgs.clear();
+    }
+    sweep_clip_cache_dir(&data_dir);
+
+    let pins_path = data_dir.join("clip_pins.txt");
+    let mut dirty_pins = false;
+    if let Ok(text) = std::fs::read_to_string(&pins_path) {
+        let mut loaded_pins = Vec::new();
+        let mut loaded_imgs = Vec::new();
         for line in text.lines() {
             let parts: Vec<&str> = line.split('\t').collect();
             if parts.len() == 4 && parts[0] == "I" {
@@ -729,30 +991,45 @@ pub fn init_clip_store(data_dir: PathBuf) {
                     parts[2].parse::<u32>(),
                     parts[3].parse::<u32>(),
                 ) {
-                    let dib_path = data_dir.join("clip").join(format!("{id}.dib"));
-                    if let Ok(dib) = std::fs::read(&dib_path) {
-                        if let Some((dw, dh, bgra)) = dib_to_bgra(&dib) {
-                            let (tw, th, thumb) = thumbnail_bgra(&bgra, dw, dh, 180);
-                            if let Some(thumb_b64) = bgra_to_png_data_url(tw, th, &thumb) {
-                                pins.push(id);
-                                imgs.push((
-                                    id,
-                                    dib,
-                                    ClipboardImageItem {
-                                        id: id.to_string(),
-                                        w,
-                                        h,
-                                        pinned: true,
-                                        thumb_b64,
-                                        at: now_secs(),
-                                    },
-                                ));
-                            }
-                        }
+                    if loaded_pins.contains(&id) || loaded_pins.len() >= MAX_PINNED_IMAGES {
+                        dirty_pins = true;
+                        continue;
                     }
+                    let dib_path = clip_pinned_path(&data_dir, id);
+                    let Ok(dib) = std::fs::read(&dib_path) else {
+                        dirty_pins = true;
+                        continue;
+                    };
+                    let dib_bytes = dib.len();
+                    let decoded = decode_dib_to_thumb_data_url(&dib);
+                    drop(dib);
+                    let Some((dw, dh, thumb_b64)) = decoded else {
+                        dirty_pins = true;
+                        continue;
+                    };
+                    let thumb_bytes = thumb_b64.len();
+                    loaded_pins.push(id);
+                    loaded_imgs.push(ClipImageRecord {
+                        id,
+                        w: if w > 0 { w } else { dw },
+                        h: if h > 0 { h } else { dh },
+                        pinned: true,
+                        at: now_secs(),
+                        dib_bytes,
+                        thumb_b64: Some(thumb_b64),
+                        thumb_bytes,
+                    });
                 }
             }
         }
+        enforce_thumb_ram_budget(&mut loaded_imgs, CLIP_THUMB_CACHE_BUDGET_BYTES);
+        let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        *pins = loaded_pins;
+        *imgs = loaded_imgs;
+    }
+    if dirty_pins {
+        save_clip_pins_file();
     }
 }
 
@@ -857,11 +1134,93 @@ fn save_clip_pins_file() {
     let imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
     let mut txt = String::new();
     for id in pins.iter().take(MAX_PINNED_IMAGES) {
-        if let Some((_, _, item)) = imgs.iter().find(|(i, _, _)| i == id) {
-            txt.push_str(&format!("I\t{id}\t{}\t{}\n", item.w, item.h));
+        if let Some(rec) = imgs.iter().find(|r| r.id == *id) {
+            txt.push_str(&format!("I\t{id}\t{}\t{}\n", rec.w, rec.h));
         }
     }
-    let _ = std::fs::write(dir.join("clip_pins.txt"), txt);
+    drop(imgs);
+    let pins_path = dir.join("clip_pins.txt");
+    let tmp_path = dir.join("clip_pins.txt.tmp");
+    if std::fs::write(&tmp_path, txt.as_bytes()).is_ok() {
+        if std::fs::rename(&tmp_path, &pins_path).is_err() {
+            let _ = std::fs::remove_file(&tmp_path);
+        }
+    }
+}
+
+pub(crate) fn decode_utf16_bounded(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+fn insert_clip_dib_bytes(dib: Vec<u8>, thumb_budget_bytes: usize) -> Option<ClipboardImageItem> {
+    if !CLIPBOARD_KEEP_ENABLED.load(Ordering::Relaxed) {
+        return None;
+    }
+    let id = fingerprint_bytes(&dib);
+    let dib_bytes = dib.len();
+    let is_pinned = PINNED_IDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&id);
+    let dir = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+
+    if let Some(ref d) = dir {
+        let target = if is_pinned {
+            clip_pinned_path(d, id)
+        } else {
+            clip_cache_path(d, id)
+        };
+        if write_dib_atomic(&target, &dib).is_err() {
+            return None;
+        }
+    }
+
+    let decoded = decode_dib_to_thumb_data_url(&dib);
+    drop(dib);
+    let (dw, dh, thumb_b64) = decoded?;
+    let at = now_secs();
+    let thumb_bytes = thumb_b64.len();
+    let item = ClipboardImageItem {
+        id: id.to_string(),
+        w: dw,
+        h: dh,
+        pinned: is_pinned,
+        thumb_b64: thumb_b64.clone(),
+        at,
+    };
+
+    let evicted_ids = {
+        let pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        let actual_pinned = pins.contains(&id);
+        imgs.retain(|r| r.id != id);
+        imgs.insert(
+            0,
+            ClipImageRecord {
+                id,
+                w: dw,
+                h: dh,
+                pinned: actual_pinned,
+                at,
+                dib_bytes,
+                thumb_b64: Some(thumb_b64),
+                thumb_bytes,
+            },
+        );
+        let evicted = enforce_unpinned_limits(&mut imgs, &pins);
+        enforce_thumb_ram_budget(&mut imgs, thumb_budget_bytes);
+        evicted
+    };
+
+    if let Some(ref d) = dir {
+        for eid in evicted_ids {
+            let _ = std::fs::remove_file(clip_cache_path(d, eid));
+            let _ = std::fs::remove_file(clip_cache_path(d, eid).with_extension("dib.tmp"));
+        }
+    }
+
+    Some(item)
 }
 
 pub fn read_clipboard_item() -> Option<ClipboardCapture> {
@@ -898,13 +1257,16 @@ pub fn read_clipboard_item() -> Option<ClipboardCapture> {
                     if IsClipboardFormatAvailable(CF_UNICODETEXT_ID).is_ok() {
                         let h = GetClipboardData(CF_UNICODETEXT_ID).ok()?;
                         let g = windows::Win32::Foundation::HGLOBAL(h.0);
+                        let byte_len = GlobalSize(g);
                         let p = GlobalLock(g) as *const u16;
                         if !p.is_null() {
-                            let mut n = 0usize;
-                            while *p.add(n) != 0 && n < 200_000 {
-                                n += 1;
-                            }
-                            let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+                            let max_u16 = (byte_len / 2).min(200_000);
+                            let s = if max_u16 > 0 {
+                                let slice = std::slice::from_raw_parts(p, max_u16);
+                                decode_utf16_bounded(slice)
+                            } else {
+                                String::new()
+                            };
                             let _ = GlobalUnlock(g);
                             let clean = s.trim_end_matches(['\r', '\n', '\0']).to_string();
                             if !clean.trim().is_empty() {
@@ -939,76 +1301,126 @@ pub fn read_clipboard_item() -> Option<ClipboardCapture> {
     match raw_item? {
         RawClip::Text(t) => Some(ClipboardCapture::Text(t)),
         RawClip::Dib(dib) => {
-            let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
-            let out = (|| {
-                let id = fingerprint_bytes(&dib);
-                let (dw, dh, bgra) = dib_to_bgra(&dib)?;
-                let (tw, th, thumb) = thumbnail_bgra(&bgra, dw, dh, 180);
-                let thumb_b64 = bgra_to_png_data_url(tw, th, &thumb)?;
-                let pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let pinned = pins.contains(&id);
-                let item = ClipboardImageItem {
-                    id: id.to_string(),
-                    w: dw,
-                    h: dh,
-                    pinned,
-                    thumb_b64,
-                    at: now_secs(),
-                };
-                {
-                    let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
-                    imgs.retain(|(i, _, _)| *i != id);
-                    imgs.insert(0, (id, dib, item.clone()));
-                    let mut unpinned = 0usize;
-                    imgs.retain(|(i, _, _)| {
-                        if pins.contains(i) {
-                            true
-                        } else {
-                            unpinned += 1;
-                            unpinned <= MAX_CLIP_IMAGES
-                        }
-                    });
-                }
-                Some(ClipboardCapture::Image(item))
-            })();
-            if com {
-                unsafe { CoUninitialize() };
-            }
-            out
+            insert_clip_dib_bytes(dib, CLIP_THUMB_CACHE_BUDGET_BYTES).map(ClipboardCapture::Image)
         }
     }
 }
 
 pub fn list_clipboard_images() -> Vec<ClipboardImageItem> {
+    let dir = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let missing: Vec<(u64, bool)> = {
+        let pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        imgs.iter()
+            .filter(|r| r.thumb_b64.is_none())
+            .map(|r| (r.id, pins.contains(&r.id)))
+            .collect()
+    };
+
+    let mut restored: HashMap<u64, String> = HashMap::new();
+    if let Some(ref d) = dir {
+        for (id, pinned) in missing {
+            let primary = if pinned {
+                clip_pinned_path(d, id)
+            } else {
+                clip_cache_path(d, id)
+            };
+            let fallback = if pinned {
+                clip_cache_path(d, id)
+            } else {
+                clip_pinned_path(d, id)
+            };
+            let dib_opt = std::fs::read(&primary)
+                .ok()
+                .or_else(|| std::fs::read(&fallback).ok());
+            if let Some(dib) = dib_opt {
+                let decoded = decode_dib_to_thumb_data_url(&dib);
+                drop(dib);
+                if let Some((_, _, thumb_b64)) = decoded {
+                    restored.insert(id, thumb_b64);
+                }
+            }
+        }
+    }
+
     let pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+    for rec in imgs.iter_mut() {
+        rec.pinned = pins.contains(&rec.id);
+        if rec.thumb_b64.is_none() {
+            if let Some(b64) = restored.get(&rec.id) {
+                rec.thumb_bytes = b64.len();
+                rec.thumb_b64 = Some(b64.clone());
+            }
+        }
+    }
+    enforce_thumb_ram_budget(&mut imgs, CLIP_THUMB_CACHE_BUDGET_BYTES);
+
     let mut out: Vec<ClipboardImageItem> = imgs
         .iter()
-        .map(|(id, _, item)| {
-            let mut copy = item.clone();
-            copy.pinned = pins.contains(id);
-            copy
+        .map(|rec| ClipboardImageItem {
+            id: rec.id.to_string(),
+            w: rec.w,
+            h: rec.h,
+            pinned: rec.pinned,
+            thumb_b64: rec
+                .thumb_b64
+                .clone()
+                .or_else(|| restored.get(&rec.id).cloned())
+                .unwrap_or_default(),
+            at: rec.at,
         })
         .collect();
     out.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.at.cmp(&a.at)));
     out
 }
 
-pub fn copy_clipboard_image(id_str: &str) -> Result<(), String> {
-    let id = id_str.trim().parse::<u64>().map_err(|_| "ID ảnh không hợp lệ".to_string())?;
-    let dib = CLIP_IMAGES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .find(|(i, _, _)| *i == id)
-        .map(|(_, d, _)| d.clone())
-        .or_else(|| {
-            let dir = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
-            std::fs::read(dir.join("clip").join(format!("{id}.dib"))).ok()
-        })
-        .ok_or("Không tìm thấy dữ liệu ảnh trong bộ nhớ tạm")?;
+fn load_clip_dib_for_copy(id: u64) -> Result<Vec<u8>, String> {
+    let is_pinned = {
+        let pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
+        let imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        pins.contains(&id) || imgs.iter().any(|r| r.id == id && r.pinned)
+    };
+    let dir = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let dib = if let Some(ref d) = dir {
+        let primary = if is_pinned {
+            clip_pinned_path(d, id)
+        } else {
+            clip_cache_path(d, id)
+        };
+        let fallback = if is_pinned {
+            clip_cache_path(d, id)
+        } else {
+            clip_pinned_path(d, id)
+        };
+        std::fs::read(&primary)
+            .ok()
+            .or_else(|| std::fs::read(&fallback).ok())
+    } else {
+        None
+    };
 
-    unsafe {
+    match dib {
+        Some(bytes) => Ok(bytes),
+        None => {
+            {
+                let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
+                let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+                pins.retain(|x| *x != id);
+                imgs.retain(|r| r.id != id);
+            }
+            save_clip_pins_file();
+            Err("Không tìm thấy tệp ảnh gốc trên đĩa".into())
+        }
+    }
+}
+
+pub fn copy_clipboard_image(id_str: &str) -> Result<(), String> {
+    let id = parse_clip_id(id_str)?;
+    let dib = load_clip_dib_for_copy(id)?;
+
+    let res = unsafe {
+        let mut out: Result<(), String> = Err("Clipboard đang bận".into());
         for _ in 0..6 {
             if OpenClipboard(None).is_ok() {
                 let ok = (|| {
@@ -1025,46 +1437,76 @@ pub fn copy_clipboard_image(id_str: &str) -> Result<(), String> {
                 })()
                 .is_some();
                 let _ = CloseClipboard();
-                return if ok { Ok(()) } else { Err("Không thể ghi ảnh vào Clipboard".into()) };
+                out = if ok {
+                    Ok(())
+                } else {
+                    Err("Không thể ghi ảnh vào Clipboard".into())
+                };
+                break;
             }
             std::thread::sleep(Duration::from_millis(12));
         }
-    }
-    Err("Clipboard đang bận".into())
+        out
+    };
+    drop(dib);
+    res
 }
 
 pub fn toggle_clipboard_image_pin(id_str: &str) -> Result<bool, String> {
-    let id = id_str.trim().parse::<u64>().map_err(|_| "ID ảnh không hợp lệ".to_string())?;
+    let id = parse_clip_id(id_str)?;
     let dir = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
-    let now_pinned = if pins.contains(&id) {
-        pins.retain(|x| *x != id);
-        if let Some(d) = &dir {
-            let _ = std::fs::remove_file(d.join("clip").join(format!("{id}.dib")));
+    let now_pinned = {
+        let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
+        if pins.contains(&id) {
+            if let Some(ref d) = dir {
+                let src = clip_pinned_path(d, id);
+                let dst = clip_cache_path(d, id);
+                if src.is_file() {
+                    let _ = std::fs::create_dir_all(d.join("clip_cache"));
+                    if std::fs::rename(&src, &dst).is_err() {
+                        let _ = std::fs::remove_file(&src);
+                    }
+                }
+            }
+            pins.retain(|x| *x != id);
+            false
+        } else {
+            if !CLIPBOARD_KEEP_ENABLED.load(Ordering::Relaxed) {
+                return Err("Đã tắt lưu ảnh Clipboard trên đĩa".into());
+            }
+            if let Some(ref d) = dir {
+                let cache_src = clip_cache_path(d, id);
+                let clip_dir = d.join("clip");
+                let clip_dst = clip_pinned_path(d, id);
+                std::fs::create_dir_all(&clip_dir).map_err(|e| e.to_string())?;
+                if clip_dst.is_dir() {
+                    return Err("Không thể ghi ảnh ghim vào đích bị chặn".into());
+                }
+                if cache_src.is_file() {
+                    std::fs::rename(&cache_src, &clip_dst).map_err(|e| e.to_string())?;
+                } else if !clip_dst.is_file() {
+                    return Err("Không tìm thấy tệp ảnh gốc để ghim".into());
+                }
+            } else {
+                let imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+                if !imgs.iter().any(|r| r.id == id) {
+                    return Err("Không tìm thấy ảnh để ghim".into());
+                }
+            }
+            pins.insert(0, id);
+            pins.truncate(MAX_PINNED_IMAGES);
+            true
         }
-        false
-    } else {
-        let dib = CLIP_IMAGES
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .find(|(i, _, _)| *i == id)
-            .map(|(_, b, _)| b.clone())
-            .ok_or("Không tìm thấy ảnh để ghim")?;
-        if let Some(d) = &dir {
-            let clip_folder = d.join("clip");
-            let _ = std::fs::create_dir_all(&clip_folder);
-            std::fs::write(clip_folder.join(format!("{id}.dib")), &dib).map_err(|e| e.to_string())?;
-        }
-        pins.insert(0, id);
-        pins.truncate(MAX_PINNED_IMAGES);
-        true
     };
-    drop(pins);
-    if let Ok(mut imgs) = CLIP_IMAGES.lock() {
-        for (i, _, item) in imgs.iter_mut() {
-            if *i == id {
-                item.pinned = now_pinned;
+
+    {
+        let pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        for rec in imgs.iter_mut() {
+            if rec.id == id {
+                rec.pinned = now_pinned;
+            } else {
+                rec.pinned = pins.contains(&rec.id);
             }
         }
     }
@@ -1073,17 +1515,84 @@ pub fn toggle_clipboard_image_pin(id_str: &str) -> Result<bool, String> {
 }
 
 pub fn delete_clipboard_image(id_str: &str) {
-    let Ok(id) = id_str.trim().parse::<u64>() else { return };
-    if let Ok(mut pins) = PINNED_IDS.lock() {
+    let Ok(id) = parse_clip_id(id_str) else { return };
+    {
+        let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
         pins.retain(|x| *x != id);
-    }
-    if let Ok(mut imgs) = CLIP_IMAGES.lock() {
-        imgs.retain(|(i, _, _)| *i != id);
+        imgs.retain(|r| r.id != id);
     }
     if let Some(d) = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-        let _ = std::fs::remove_file(d.join("clip").join(format!("{id}.dib")));
+        remove_dib_files(&d, id);
     }
     save_clip_pins_file();
+}
+
+pub fn clear_clipboard_images(include_pinned: bool) -> usize {
+    let dir = CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (removed_ids, removed_count) = {
+        let mut pins = PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut imgs = CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner());
+        if include_pinned {
+            let mut ids: Vec<u64> = imgs.iter().map(|r| r.id).collect();
+            for &pid in pins.iter() {
+                if !ids.contains(&pid) {
+                    ids.push(pid);
+                }
+            }
+            let count = ids.len();
+            pins.clear();
+            imgs.clear();
+            (ids, count)
+        } else {
+            let mut removed = Vec::new();
+            imgs.retain(|rec| {
+                let keep = rec.pinned || pins.contains(&rec.id);
+                if !keep {
+                    removed.push(rec.id);
+                }
+                keep
+            });
+            let count = removed.len();
+            (removed, count)
+        }
+    };
+
+    let mut disk_removed = 0usize;
+    if let Some(ref d) = dir {
+        for id in &removed_ids {
+            if include_pinned {
+                remove_dib_files(d, *id);
+            } else {
+                let _ = std::fs::remove_file(clip_cache_path(d, *id));
+                let _ = std::fs::remove_file(clip_cache_path(d, *id).with_extension("dib.tmp"));
+            }
+        }
+        let sweep_dir = |sub: &str| -> usize {
+            let mut n = 0usize;
+            if let Ok(entries) = std::fs::read_dir(d.join(sub)) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_file() && std::fs::remove_file(&p).is_ok() {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+        disk_removed += sweep_dir("clip_cache");
+        if include_pinned {
+            disk_removed += sweep_dir("clip");
+            let _ = std::fs::remove_file(d.join("clip_pins.txt"));
+            let _ = std::fs::remove_file(d.join("clip_pins.txt.tmp"));
+        }
+    }
+    if include_pinned {
+        // clip_pins.txt was already removed above
+    } else {
+        save_clip_pins_file();
+    }
+    removed_count.max(disk_removed)
 }
 
 // ============================================================
@@ -1144,6 +1653,80 @@ pub fn open_item_properties(path: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    static CLIP_TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+    fn make_test_dib(w: u32, h: u32, seed: u8) -> Vec<u8> {
+        let mut b = Vec::with_capacity(40 + (w * h * 4) as usize);
+        b.extend_from_slice(&40u32.to_le_bytes());
+        b.extend_from_slice(&(w as i32).to_le_bytes());
+        b.extend_from_slice(&(-(h as i32)).to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&32u16.to_le_bytes());
+        b.extend_from_slice(&[0u8; 24]);
+        for y in 0..h {
+            for x in 0..w {
+                let v = seed.wrapping_add((x.wrapping_mul(17) ^ y.wrapping_mul(31)) as u8);
+                b.push(v);
+                b.push(v.wrapping_mul(3));
+                b.push(v.wrapping_mul(7));
+                b.push(255);
+            }
+        }
+        b
+    }
+
+    fn make_test_bmp(w: u32, h: u32, seed: u8) -> Vec<u8> {
+        let dib = make_test_dib(w, h, seed);
+        let total = 14 + dib.len() as u32;
+        let mut bmp = Vec::with_capacity(total as usize);
+        bmp.extend_from_slice(b"BM");
+        bmp.extend_from_slice(&total.to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        bmp.extend_from_slice(&(14u32 + 40u32).to_le_bytes());
+        bmp.extend_from_slice(&dib);
+        bmp
+    }
+
+    fn decode_base64_str(s: &str) -> Vec<u8> {
+        let val = |c: u8| -> Option<u32> {
+            match c {
+                b'A'..=b'Z' => Some((c - b'A') as u32),
+                b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+                b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+                b'+' => Some(62),
+                b'/' => Some(63),
+                _ => None,
+            }
+        };
+        let bytes = s.as_bytes();
+        let mut out = Vec::new();
+        for chunk in bytes.chunks(4) {
+            if chunk.len() < 4 {
+                break;
+            }
+            let a = val(chunk[0]).unwrap();
+            let b = val(chunk[1]).unwrap();
+            let c = if chunk[2] == b'=' { 0 } else { val(chunk[2]).unwrap() };
+            let d = if chunk[3] == b'=' { 0 } else { val(chunk[3]).unwrap() };
+            let n = (a << 18) | (b << 12) | (c << 6) | d;
+            out.push(((n >> 16) & 0xff) as u8);
+            if chunk[2] != b'=' {
+                out.push(((n >> 8) & 0xff) as u8);
+            }
+            if chunk[3] != b'=' {
+                out.push((n & 0xff) as u8);
+            }
+        }
+        out
+    }
+
+    fn reset_clip_globals() {
+        *CLIP_DIR.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        PINNED_IDS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        CLIP_IMAGES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        CLIPBOARD_KEEP_ENABLED.store(true, Ordering::Relaxed);
+    }
+
     #[test]
     fn fuzzy_and_math_eval() {
         assert!(fuzzy_score("chrome", "Google Chrome").is_some());
@@ -1186,6 +1769,313 @@ mod tests {
         let pdfs = search_in_roots(&[base.clone()], "final", "doc", Duration::from_secs(2), 10, 4);
         assert_eq!(pdfs.len(), 1);
         assert_eq!(pdfs[0].name, "report_final.pdf");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn clipboard_utf16_bounded_handles_missing_nul() {
+        let no_nul: Vec<u16> = "Hello Island".encode_utf16().collect();
+        assert_eq!(decode_utf16_bounded(&no_nul), "Hello Island");
+
+        let with_nul: Vec<u16> = vec!['A' as u16, 'B' as u16, 0, 'C' as u16, 'D' as u16];
+        assert_eq!(decode_utf16_bounded(&with_nul), "AB");
+
+        assert_eq!(decode_utf16_bounded(&[]), "");
+        assert_eq!(decode_utf16_bounded(&[0, 'X' as u16]), "");
+    }
+
+    #[test]
+    fn disk_clip_store_insert_copy_pin_unpin_restart_and_delete() {
+        let _g = CLIP_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("island-clip-cycle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init_clip_store(base.clone());
+
+        let dib1 = make_test_dib(32, 24, 11);
+        let dib2 = make_test_dib(20, 20, 77);
+        let expected_dib1 = dib1.clone();
+        let item1 = insert_clip_dib_bytes(dib1, CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        let item2 = insert_clip_dib_bytes(dib2, CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        let id1: u64 = item1.id.parse().unwrap();
+        let id2: u64 = item2.id.parse().unwrap();
+
+        // Raw DIB is stored in clip_cache/ and metadata in RAM holds dib_bytes without raw Vec<u8>
+        assert!(clip_cache_path(&base, id1).is_file());
+        assert!(clip_cache_path(&base, id2).is_file());
+        assert!(!clip_pinned_path(&base, id1).exists());
+        {
+            let imgs = CLIP_IMAGES.lock().unwrap();
+            let rec1 = imgs.iter().find(|r| r.id == id1).unwrap();
+            assert_eq!(rec1.dib_bytes, expected_dib1.len());
+            assert_eq!((rec1.w, rec1.h), (32, 24));
+        }
+
+        // Copy loads exact raw DIB from disk
+        assert_eq!(load_clip_dib_for_copy(id1).unwrap(), expected_dib1);
+        assert!(copy_clipboard_image(&item1.id).is_ok());
+
+        // Pin moves clip_cache/<id>.dib -> clip/<id>.dib
+        assert_eq!(toggle_clipboard_image_pin(&item1.id).unwrap(), true);
+        assert!(clip_pinned_path(&base, id1).is_file());
+        assert!(!clip_cache_path(&base, id1).exists());
+
+        // Unpin moves clip/<id>.dib -> clip_cache/<id>.dib
+        assert_eq!(toggle_clipboard_image_pin(&item1.id).unwrap(), false);
+        assert!(clip_cache_path(&base, id1).is_file());
+        assert!(!clip_pinned_path(&base, id1).exists());
+
+        // Re-pin item1, leave item2 unpinned in clip_cache/, simulate restart via init_clip_store
+        assert_eq!(toggle_clipboard_image_pin(&item1.id).unwrap(), true);
+        init_clip_store(base.clone());
+        assert!(!clip_cache_path(&base, id2).exists(), "unpinned cache must be swept on init");
+        assert!(clip_pinned_path(&base, id1).is_file(), "pinned original must survive restart");
+        let after_restart = list_clipboard_images();
+        assert_eq!(after_restart.len(), 1);
+        assert_eq!(after_restart[0].id, item1.id);
+        assert!(after_restart[0].pinned);
+        assert!(!after_restart[0].thumb_b64.is_empty());
+
+        // Delete removes files and pins entry
+        delete_clipboard_image(&item1.id);
+        assert!(!clip_pinned_path(&base, id1).exists());
+        assert!(!clip_cache_path(&base, id1).exists());
+        assert!(list_clipboard_images().is_empty());
+        let pins_txt = std::fs::read_to_string(base.join("clip_pins.txt")).unwrap_or_default();
+        assert!(!pins_txt.contains(&item1.id));
+
+        reset_clip_globals();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    fn make_compressible_dib(w: u32, h: u32, seed: u8) -> Vec<u8> {
+        let mut b = Vec::with_capacity(40 + (w * h * 4) as usize);
+        b.extend_from_slice(&40u32.to_le_bytes());
+        b.extend_from_slice(&(w as i32).to_le_bytes());
+        b.extend_from_slice(&(-(h as i32)).to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&32u16.to_le_bytes());
+        b.extend_from_slice(&[0u8; 24]);
+        for y in 0..h {
+            let row_v = seed.wrapping_add(((y * 7) ^ (y >> 1)) as u8);
+            for x in 0..w {
+                let v = row_v.wrapping_add(((x / 4) * 19) as u8);
+                b.push(v);
+                b.push(v.wrapping_mul(3));
+                b.push(v.wrapping_mul(5));
+                b.push(255);
+            }
+        }
+        b
+    }
+
+    #[test]
+    fn clip_thumb_ram_budget_evicts_oldest_and_restores_on_list() {
+        let _g = CLIP_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("island-clip-budget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init_clip_store(base.clone());
+
+        let mut ids = Vec::new();
+        for seed in [10u8, 50, 90, 130] {
+            let dib = make_compressible_dib(32, 32, seed);
+            let item = insert_clip_dib_bytes(dib, 1500).unwrap();
+            assert!(item.thumb_b64.len() < 1500, "test thumb {} should fit budget alone", item.thumb_b64.len());
+            ids.push(item.id.parse::<u64>().unwrap());
+        }
+
+        {
+            let imgs = CLIP_IMAGES.lock().unwrap();
+            let total_thumb_ram: usize = imgs.iter().map(|r| r.thumb_bytes).sum();
+            assert!(total_thumb_ram <= 1500, "thumb RAM {} exceeded 1500", total_thumb_ram);
+            // Oldest unpinned thumbnails should have been evicted while metadata & disk .dib remain
+            let oldest = imgs.iter().find(|r| r.id == ids[0]).unwrap();
+            assert!(oldest.thumb_b64.is_none());
+            assert_eq!(oldest.thumb_bytes, 0);
+            assert!(oldest.dib_bytes > 0);
+            assert!(clip_cache_path(&base, ids[0]).is_file());
+
+            let newest = imgs.iter().find(|r| r.id == ids[3]).unwrap();
+            assert!(newest.thumb_b64.is_some());
+        }
+
+        // Unpinned records are evicted before pinned records when enforcing budget
+        {
+            let mut synthetic = vec![
+                ClipImageRecord {
+                    id: 1,
+                    w: 10,
+                    h: 10,
+                    pinned: true,
+                    at: 10,
+                    dib_bytes: 400,
+                    thumb_b64: Some("p".repeat(800)),
+                    thumb_bytes: 800,
+                },
+                ClipImageRecord {
+                    id: 2,
+                    w: 10,
+                    h: 10,
+                    pinned: false,
+                    at: 20,
+                    dib_bytes: 400,
+                    thumb_b64: Some("u".repeat(800)),
+                    thumb_bytes: 800,
+                },
+            ];
+            enforce_thumb_ram_budget(&mut synthetic, 900);
+            assert!(synthetic[0].thumb_b64.is_some(), "pinned thumb should be preserved over unpinned");
+            assert!(synthetic[1].thumb_b64.is_none(), "unpinned thumb should be evicted first");
+        }
+
+        // list_clipboard_images lazily restores evicted thumbnails from disk
+        let listed = list_clipboard_images();
+        assert_eq!(listed.len(), 4);
+        assert!(listed.iter().all(|it| it.thumb_b64.starts_with("data:image/png;base64,")));
+
+        reset_clip_globals();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn missing_dib_on_copy_and_init_cleans_stale_entries() {
+        let _g = CLIP_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("island-clip-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init_clip_store(base.clone());
+
+        let item = insert_clip_dib_bytes(make_test_dib(16, 16, 42), CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        let id: u64 = item.id.parse().unwrap();
+        std::fs::remove_file(clip_cache_path(&base, id)).unwrap();
+
+        let err = copy_clipboard_image(&item.id).unwrap_err();
+        assert!(err.contains("Không tìm thấy"));
+        assert!(list_clipboard_images().is_empty());
+
+        // Path traversal / non-numeric ID is rejected
+        assert!(copy_clipboard_image("../123").is_err());
+
+        // init_clip_store skips missing pinned .dib and cleans clip_pins.txt
+        let valid_item = insert_clip_dib_bytes(make_test_dib(16, 16, 99), CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        assert_eq!(toggle_clipboard_image_pin(&valid_item.id).unwrap(), true);
+        let pins_file = base.join("clip_pins.txt");
+        let existing_pins = std::fs::read_to_string(&pins_file).unwrap();
+        std::fs::write(&pins_file, format!("{existing_pins}I\t999999999\t16\t16\n")).unwrap();
+
+        init_clip_store(base.clone());
+        let items = list_clipboard_images();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, valid_item.id);
+        let cleaned_pins = std::fs::read_to_string(&pins_file).unwrap();
+        assert!(!cleaned_pins.contains("999999999"));
+
+        reset_clip_globals();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn pin_disk_write_failure_leaves_pin_state_intact() {
+        let _g = CLIP_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("island-clip-pinfail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init_clip_store(base.clone());
+
+        let item = insert_clip_dib_bytes(make_test_dib(24, 24, 55), CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        let id: u64 = item.id.parse().unwrap();
+        let blocker = clip_pinned_path(&base, id);
+        std::fs::create_dir_all(&blocker).unwrap();
+        std::fs::write(blocker.join("lock.txt"), b"x").unwrap();
+
+        let res = toggle_clipboard_image_pin(&item.id);
+        assert!(res.is_err());
+        assert!(!PINNED_IDS.lock().unwrap().contains(&id));
+        assert!(clip_cache_path(&base, id).is_file());
+        let listed = list_clipboard_images();
+        assert_eq!(listed.len(), 1);
+        assert!(!listed[0].pinned);
+
+        reset_clip_globals();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn wic_resize_downscales_320x240_to_max_160() {
+        let bmp = make_test_bmp(320, 240, 21);
+        let url = resize_encoded_image_to_png_data_url(&bmp, 160).expect("WIC should decode and resize BMP");
+        let b64 = url.strip_prefix("data:image/png;base64,").expect("PNG data URL expected");
+        let png = decode_base64_str(b64);
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(&png[12..16], b"IHDR");
+        let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert!(w <= 160 && h <= 160);
+        assert_eq!((w, h), (160, 120));
+    }
+
+    #[test]
+    fn icon_lru_cache_evicts_least_recently_used_by_bytes_and_entries() {
+        let mut cache = IconLruCache::new(260, 4);
+        cache.insert("a".into(), "x".repeat(120));
+        cache.insert("b".into(), "y".repeat(120));
+        assert_eq!(cache.total_bytes, 240);
+
+        // Touch "a" so "b" becomes LRU
+        assert!(cache.get("a").is_some());
+        cache.insert("c".into(), "z".repeat(120));
+        assert!(cache.total_bytes <= 260);
+        assert!(cache.get("a").is_some());
+        assert!(cache.get("b").is_none(), "LRU entry 'b' must be evicted");
+        assert!(cache.get("c").is_some());
+
+        // Entry count cap also evicts LRU
+        let mut count_cache = IconLruCache::new(10_000, 2);
+        count_cache.insert("k1".into(), "1".into());
+        count_cache.insert("k2".into(), "2".into());
+        assert!(count_cache.get("k1").is_some());
+        count_cache.insert("k3".into(), "3".into());
+        assert_eq!(count_cache.map.len(), 2);
+        assert!(count_cache.get("k1").is_some());
+        assert!(count_cache.get("k2").is_none());
+        assert!(count_cache.get("k3").is_some());
+    }
+
+    #[test]
+    fn clear_clipboard_images_and_keep_toggle_respect_pinned_and_disk_state() {
+        let _g = CLIP_TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("island-clip-clear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        reset_clip_globals();
+        init_clip_store(base.clone());
+
+        let item1 = insert_clip_dib_bytes(make_test_dib(12, 12, 11), CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        let item2 = insert_clip_dib_bytes(make_test_dib(12, 12, 77), CLIP_THUMB_CACHE_BUDGET_BYTES).unwrap();
+        let id1 = parse_clip_id(&item1.id).unwrap();
+        let id2 = parse_clip_id(&item2.id).unwrap();
+        assert_eq!(toggle_clipboard_image_pin(&item1.id).unwrap(), true);
+        assert!(clip_pinned_path(&base, id1).is_file());
+        assert!(clip_cache_path(&base, id2).is_file());
+
+        // Clear unpinned only: keeps pinned item1 on disk and in memory
+        clear_clipboard_images(false);
+        assert!(clip_pinned_path(&base, id1).is_file());
+        assert!(!clip_cache_path(&base, id2).exists());
+        assert_eq!(list_clipboard_images().len(), 1);
+
+        // Disabling keep prevents writing new .dib files without wiping existing pinned files
+        set_clipboard_keep_enabled(false);
+        assert!(insert_clip_dib_bytes(make_test_dib(12, 12, 99), CLIP_THUMB_CACHE_BUDGET_BYTES).is_none());
+        assert!(clip_pinned_path(&base, id1).is_file());
+
+        // Clear including pinned wipes clip/, clip_cache/, and clip_pins.txt
+        clear_clipboard_images(true);
+        assert!(!clip_pinned_path(&base, id1).exists());
+        assert!(!base.join("clip_pins.txt").exists());
+        assert!(list_clipboard_images().is_empty());
+
+        reset_clip_globals();
         let _ = std::fs::remove_dir_all(&base);
     }
 }
