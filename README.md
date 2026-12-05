@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="src/icon.png" width="96" height="96" alt="Island Logo" />
+<img src="src/icon.png" width="108" height="108" alt="Island Logo" />
 
 # Island
 
-**Native Dynamic Island & Desktop Shell Suite for Windows 10 / 11**
+**Native Dynamic Island, Music Player, Desktop Widgets & Shell Suite for Windows 10 / 11**
 
-[![Version](https://img.shields.io/badge/version-1.3.0-0a84ff?style=for-the-badge)](https://github.com/ThanhDuy-Dev2006/Island/releases)
+[![Version](https://img.shields.io/badge/version-1.3.1-0a84ff?style=for-the-badge)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.3.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4?style=for-the-badge&logo=windows)](https://github.com/ThanhDuy-Dev2006/Island)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-ffc131?style=for-the-badge&logo=tauri&logoColor=111)](https://v2.tauri.app/)
-[![Rust Core](https://img.shields.io/badge/Rust-Win32%20%2F%20COM%20%2F%20WASAPI-dea584?style=for-the-badge&logo=rust&logoColor=111)](https://www.rust-lang.org/)
-[![Vanilla Frontend](https://img.shields.io/badge/Frontend-Vanilla%20HTML%2FCSS%2FJS-f7df1e?style=for-the-badge&logo=javascript&logoColor=111)](#architecture)
-[![IPC](https://img.shields.io/badge/IPC%20Commands-92%20Native-10b981?style=for-the-badge)](#architecture)
+[![Native Core](https://img.shields.io/badge/Rust%20%2B%20C%2B%2B-Win32%20%2F%20D3D11%20%2F%20WASAPI-dea584?style=for-the-badge&logo=rust&logoColor=111)](#architecture)
+[![IPC](https://img.shields.io/badge/IPC%20Commands-126%20Native-10b981?style=for-the-badge)](#architecture)
+[![License](https://img.shields.io/badge/License-GPL--3.0--only-6366f1?style=for-the-badge)](LICENSE)
 
 <p>
   <strong>English</strong> &nbsp;·&nbsp; <a href="README.vi.md">Tiếng Việt</a>
@@ -19,13 +19,14 @@
 
 <p>
   <a href="#download">Download</a> ·
+  <a href="#whats-new-in-v131">What's New</a> ·
   <a href="#why-island">Why Island?</a> ·
-  <a href="#feature-highlights">Features</a> ·
+  <a href="#feature-suite">Features</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
-  <a href="#getting-started">Getting Started</a> ·
-  <a href="#google-tasks-oauth-20">Google Tasks</a> ·
-  <a href="#security-privacy--safety">Security</a>
+  <a href="#getting-started">Build</a> ·
+  <a href="#security--privacy">Security</a> ·
+  <a href="#credits--references">Credits</a>
 </p>
 
 </div>
@@ -34,71 +35,96 @@
 
 ## Download
 
-Ready to use **Island v1.3.0** immediately on **Windows 10 / 11 (x64)** without compiling from source? Download either package directly from GitHub Releases:
+Ready to run **Island v1.3.1** on **Windows 10 / 11 (x64)** with zero setup? Download directly from **GitHub Releases**:
 
-| Package | Direct Download | Best For |
+| Package | Direct 1-Click Download | Description |
 | :--- | :--- | :--- |
-| **Windows x64 Installer (Recommended)** | [**Island_1.3.0_x64-setup.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/download/v1.3.0/Island_1.3.0_x64-setup.exe) | Guided NSIS setup with Start Menu shortcut, clean uninstall & optional Windows startup |
-| **Windows x64 Portable (No Install)** | [**island.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/download/v1.3.0/island.exe) | Instant launch from any folder (stores preferences beside the executable or in `%APPDATA%\Island`) |
+| **Windows x64 Installer (Recommended)** | [**Island_1.3.1_x64-setup.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/Island_1.3.1_x64-setup.exe) | NSIS installer with Start Menu integration, clean uninstall, automatic Windows startup support & native Taskbar Glass DLL |
+| **Windows x64 Portable (Standalone)** | [**island.exe**](https://github.com/ThanhDuy-Dev2006/Island/releases/latest/download/island.exe) | Instant launch from any folder (stores configuration locally beside the executable or under `%APPDATA%\Island`) |
 
-- Browse release notes & SHA-256 checksums: [GitHub Releases (`v1.3.0`)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.3.0)
-
-> [!TIP]
-> **What's New in v1.3.0:**
-> - **Dynamic Island Spring & Frosted Music Polish:** Ported crisp spring morphing curves (`#459`) with a gentle `.u459-pop` settle animation and frosted glass music card sheen + album art elevation (`#474`), automatically respecting reduced-motion settings.
-> - **Zero-Waste Fullscreen Polling Pause:** Automatically pauses SMTC media polling, visualizer RAF frames, and idle mood ticks while a fullscreen app or game hides the notch, resuming immediately on exit.
-> - **1-File JSON Config Backup & Restore:** Export and restore settings, widgets, pins, Quick Panel layout, todo, hydration, and Pomodoro state from a single `.json` file in **Settings → General** (strictly excluding private Google OAuth tokens).
-> - **All v1.2.1 Core & UI Foundations Included:** 100% monochrome SVG interface, WebView2 memory target optimization, 3-tier Bento Quick Panel, and multi-style Desktop Widgets.
+- Release notes & verified SHA-256 checksums: [GitHub Releases (`v1.3.1`)](https://github.com/ThanhDuy-Dev2006/Island/releases/tag/v1.3.1)
 
 > [!NOTE]
 > Open-source builds are not Authenticode-signed. If Microsoft Defender SmartScreen prompts on first launch, click **More info → Run anyway**.
 
 ---
 
-## Why Island?
+## What's New in v1.3.1
 
-**Island** transforms the top edge and desktop workflow of Windows into a fluid, hardware-accelerated command hub built on **Tauri v2**, **native Rust Win32/COM/WASAPI/WinRT APIs**, and a **zero-bundler WebView2 frontend**:
-
-- **Truly Native Windows Core:** Real-time 512-sample WASAPI loopback FFT audio spectrum, SMTC media integration, `IPolicyConfig` audio device switching, WMI + DDC/CI + software gamma brightness control, WinRT Bluetooth/Wi-Fi radios & Windows Calendar appointments, and Explorer Taskbar pin synchronization — implemented directly in Rust without Node runtime overhead.
-- **Modular Floating Shell Suite:** Combines an expandable **Dynamic Island** (plus **Capsule Idle** compact mode) with **Quick Panel**, **Quick Search**, **App Grid**, **Window Overview** with Virtual Desktops, **Deck**, **Rail**, **Desktop Widgets**, **Scene Workspace**, and **4 Hot Corners**.
-- **Privacy & Desktop Safety First:** Strict local file storage (`%APPDATA%\Island` or portable beside the executable), explicit 10-window capability allowlist (no `*` wildcards), OAuth token isolation, and automatic exit/startup recovery for Taskbar visibility, monitor brightness, and window placement.
-- **Ultra-Light Footprint:** Zero Electron bloat, zero frontend build step (`npm run tauri build` bundles directly from `src/`), LTO + `panic = "abort"` release profile, and smart empty-area Win32 click-through (`WS_EX_TRANSPARENT`) so shell overlays never block desktop interaction.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Sculpted SVG Island & Fluid Motion</strong><br/>
+      Continuous S-curve notch SVG shell with luminous violet rim accents, <code>999px</code> floating pill mode, reversible frame-accurate morph controller (<code>340ms</code> open / <code>270ms</code> collapse / <code>150ms</code> hover), and pure monochrome SVG iconography (zero legacy emojis).
+    </td>
+    <td width="50%" valign="top">
+      <strong>Redesigned Music &amp; 12-Page Editorial Shell</strong><br/>
+      Charcoal/coral editorial aesthetic shared across <strong>Island Music</strong> (3-cover catalog hero collage, curated recommendation shelves with independent queues, 10-band EQ, 128 MB disk cache, source switcher) and all 12 Settings categories (<code>unified-ui.css</code> &amp; <code>settings-design.css</code>).
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Native Windows Taskbar Glass</strong><br/>
+      Dedicated x64 native C++/WinRT helper DLL (<code>island-taskbar-tap.dll</code>) bringing 4 live styles (<code>Default</code>, <code>Tinted</code>, <code>Blur</code>, <code>Dark Glass</code>) to Windows 10 & Windows 11 (22621–26300) taskbars with multi-bridge XAML detection, Explorer crash-loop guards & exit restoration.
+    </td>
+    <td width="50%" valign="top">
+      <strong>9 Widget Collections, Bulk Edit &amp; Live Lyrics</strong><br/>
+      <strong>13 Desktop Presets</strong> in Settings (4 full wallpaper themes + <strong>9 widget-only collections / 50 components</strong> that preserve your current wallpaper), verified non-overlapping layouts across <code>1920×1080</code> / <code>1366×768</code> / <code>1280×720</code>, <strong>multi-select bulk S/M/L &amp; color editing</strong> with rollback, <code>HWND_BOTTOM</code> Z-order lock, and real-time widget lyrics relay.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Hardened Security & DPAPI Storage</strong><br/>
+      Strict Content Security Policy (zero inline/dynamic code eval), explicit 11-window capability rules, per-caller IPC authorization, PKCE <code>S256</code> OAuth + Windows DPAPI encryption, atomic file writes with crash rollback, and 1-file JSON backup/restore.
+    </td>
+    <td width="50%" valign="top">
+      <strong>System-Wide Efficiency</strong><br/>
+      Shared multi-monitor video decoders, adaptive COM/WinEvent triggers (zero busy-wait loops), Game/Fullscreen auto-pause mode, WASAPI demand-gating, WebView2 low-memory targets, zero compiler warnings, and <code>&lt;50 ms</code> safe clean exit.
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Feature Highlights
+## Why Island?
 
-### 1. Dynamic Island & Capsule Idle
-- **10 Switchable Island Views:** Music & Synced Lyrics, Today & Schedule, GPS Weather, Dual Widgets, Pomodoro, Water Reminder, File Shelf & Clipboard, Todo & Google Tasks, Prayer Times, and AI Copilot.
-- **Capsule Idle Modules:** Keep the collapsed top pill ultra-compact while still surfacing live widgets (audio bars, active timer, weather badge, meeting countdown, camera/mic status).
-- **13 Interactive Pets & 16 Moods:** Choose from `Aura`, `Cyber Robot`, `Island Spirit`, `Neko`, `Mochi Bunny`, `Kitsune Fox`, `Ruri Dragon`, `Bambu Panda`, `Shiba`, `Axolotl`, `Galaxy Owl`, `Pingu Penguin`, and `Rainbow Unicorn`, complete with custom per-species glow halos and reduced-motion ergonomics.
-- **15 Theme Presets & 12 System Accents:** Supports Dark/Light/Auto modes, `.islandtheme` whitelist-validated import/export, 13 animated weather sky themes, multi-monitor notch instances (`notch_2..4`), and customizable hover delay (`0ms` / `140ms` / `420ms`).
-- **Live System Telemetry & Hardware Popups:** Real-time Camera/Microphone privacy dots (Windows ConsentStore), live browser/Steam/Microsoft Store download progress in Live Activity, USB/Bluetooth device connection toasts, CPU/RAM/Network stats, and native volume OSD toggle.
+**Island** reimagines the Windows desktop into a cohesive, quiet, high-speed command environment crafted on **Tauri v2**, **Rust (Win32 / COM / WASAPI / WinRT / D3D11 / Media Foundation)**, a **C++/WinRT Taskbar integration DLL**, and a **zero-bundler WebView2 frontend**:
 
-### 2. Real-Time Audio Engine
-- **WASAPI Loopback 16-Band FFT:** 512-sample live capture feeding 4 visualizer modes (`Bars`, `16-Band Spectrum`, `Wave`, `Dots`) and dynamic **Aurora** album-art color glow.
-- **SMTC Playback & Karaoke Lyrics:** Play/Pause, Next/Previous, track metadata, cover art, and time-synced karaoke lyrics inside the expanded Island or Quick Panel.
-- **1-Click Audio Output Switcher:** Enumerates active audio endpoints and switches default playback device instantaneously via Win32 `IPolicyConfig`.
+- **Truly Native Windows Telemetry & Hardware Control:** 512-sample WASAPI loopback 16-band FFT spectrum, per-app WASAPI audio session volume mixer, `IPolicyConfig` instant output device switching, multi-tier monitor brightness (WMI + DDC/CI + software gamma), WinRT Wi-Fi/Bluetooth radios, Windows Calendar agenda sync, and Windows Taskbar pin synchronization.
+- **Complete Modular Desktop Shell:** Combines an expandable **Dynamic Island** (plus **Capsule Idle** compact telemetry pill) with a dedicated **Music Player**, **3-Tier Bento Quick Panel**, **5-Tab Quick Search**, **Deck**, **Rail**, **33 Desktop Widgets**, **App Grid**, **Window Overview (Virtual Desktops)**, **Scene Workspace**, and **4 Hot Corners**.
+- **Built for Low Overhead & Zero Interference:** Event-driven Win32 hooks sleep during fullscreen games, hidden overlay WebViews release bitmaps and reclaim RAM automatically, empty shell regions enforce true `WS_EX_TRANSPARENT` click-through, and desktop widgets stay locked cleanly beneath application windows.
 
-### 3. Desktop Shell Suite
+---
 
-| Component | Capabilities |
+## Feature Suite
+
+### 1. Dynamic Island & Adaptive Motion
+- **11 Switchable Views & Quick Access:** Music & Synced Karaoke Lyrics, Today & Schedule, GPS Weather (13 animated sky presets), Dual Mini-Widgets, Pomodoro Focus Timer, Hydration Reminder, File Shelf & Clipboard History, Todo & Google Tasks, Prayer Times, Built-in Streaming Assistant, and a fast header shortcut into **Island Music**.
+- **Sculpted SVG Shell & Capsule Idle:** Smooth S-curve top notch or `999px` floating pill, adjustable scale down to `55%` (`55%–150%`), multi-monitor notch instances (`notch_2..4`), configurable hover delay (`0ms` / `140ms` / `420ms`), 13 interactive SVG companions with 16 expressive moods, and 15 theme presets + 12 accents (`.islandtheme` import/export).
+- **Live Hardware Telemetry & Privacy:** Real-time Camera/Microphone indicator dots (Windows ConsentStore), live browser/Steam/Microsoft Store download progress in Live Activity, USB/Bluetooth device connection popups, Game/Fullscreen auto-pause mode, and optional native volume OSD suppression.
+
+### 2. Island Music (`music.html` + Native Engine)
+- **Built-In Native Playback Engine:** Rust-powered audio pipeline with 128 MB intelligent disk cache (protecting the active track), gapless-style queue navigation (up to 200 tracks), playback history, and crisp artwork loading.
+- **10-Band Equalizer:** Interactive multi-band EQ with curated presets (`Flat`, `Warm Bass`, `Clear Voice`, `Crisp Bright`) and automatic headroom safety.
+- **Discovery, Search & Unified Libraries:** Genre-curated SoundCloud discovery chips (`Lofi & Chill`, `Indie Việt`, `Electronic`, `Piano`), instant track/URL search, local playlists (up to 30 playlists × 200 tracks), local favorites (up to 500 tracks), and seamless source filtering between local Island saves and remote SoundCloud likes.
+- **Notch & Widget Source Routing:** Switch between controlling **Island Music** directly or **Other System Apps** (SMTC) right from the player footer or Dynamic Island.
+
+### 3. Desktop Shell & Native Taskbar Glass
+
+| Module | Highlights |
 | :--- | :--- |
-| **Quick Panel** | 19 customizable tiles (`CC` grid editor), inline Wi-Fi scanner & connector, 1-click Bluetooth audio switcher, multi-tier brightness slider (WMI + DDC/CI + Gamma), master volume & output selector, and media controller. |
-| **Quick Search** | Spotlight-style overlay (`Ctrl+1..4` tabs): Installed Apps (`FOLDERID_AppsFolder` with WIC icons), Local & Recent Files with category filters, inline math evaluator (`= sqrt(144) + 8`, `15% of 200`), System Actions, and rich Clipboard History (Text, `#RRGGBB` color swatches, `CF_DIB` Images, instant QR). |
-| **Deck** | Bottom floating dock with smooth icon magnification, bi-directional sync with pinned Windows Taskbar items (`Taskband\Favorites` + `User Pinned\TaskBar`), running window previews on hover, Downloads Stack, Recycle Bin integration, smart auto-hide, and click-through regions. |
-| **Rail** | Top edge menu bar that splits cleanly around the Dynamic Island notch, surfacing foreground application menus & keyboard shortcuts, Wi-Fi status, Battery indicator, Quick Search trigger, Quick Panel trigger, and Clock. |
-| **Desktop Widgets** | 7 snap-to-16px-grid widgets (`Analog Clock`, `Digital Clock`, `World Clock`, `Calendar & Meetings`, `Month Calendar`, `Battery`, `System Performance`) in `Original` and `Crystal` glass styles. |
-| **App Grid & Overview** | Full-screen categorized application launcher and live Window Overview (`PrintWindow` thumbnails) with Virtual Desktop management. |
-| **Scene & Hot Corners** | Left-edge 3D Scene window switcher (parks inactive windows neatly aside and unparks safely on exit) + configurable actions for all 4 screen corners. |
+| **Native Taskbar Glass** | Opt-in native Windows 10 & Windows 11 (`22621–26300`) Taskbar styling via `island-taskbar-tap.dll`. Offers `Default`, `Tinted`, `Blur`, and `Dark Glass` modes with XAML brush styling, Acrylic composition blur, subtle top stroke, Explorer crash-loop safety, and instant restoration on disable or exit. |
+| **Desktop Widgets (33 Types &amp; 9 Collections)** | Snap-to-16px-grid widgets spanning Clocks (Analog, Digital, 3D Flip Clock, World Time, Sun Cycle, Moon Phase), System Telemetry, Productivity (Calendar, Month Calendar, Countdown, Stopwatch, Safe Recursive Calculator, Clipboard, Quotes, Photo frame, Quick Folders), and **Frameless Theme Widgets** (64-bar dual spectrum, synced **Live Lyrics** relay, customizable Quick Launch Rail with browser selector) + **multi-select bulk S/M/L &amp; color editor** with atomic rollback. |
+| **13 Desktop Choices &amp; Live Wallpapers** | Choose from **4 full themes** (**Rừng Xanh**, **Chiến Binh Saiya**, **Robot Tương Lai**, **Pastel Bloom**) or **9 widget-only collections** (50 components) that swap desktop widgets cleanly without altering your wallpaper. Supports user-chosen static wallpapers (`IDesktopWallpaper`) and hardware-accelerated D3D11/MF **video wallpapers** (`Fill`/`Fit`, fullscreen &amp; battery auto-pause, per-monitor rollback). |
+| **Quick Panel** | `408×676` 3-tier Bento glass panel with 19 customizable tiles, live Wi-Fi scanner & connector, 1-click Bluetooth audio switcher, multi-tier brightness slider (WMI + DDC/CI + Gamma), master volume + output switcher (`IPolicyConfig`), and **Per-App WASAPI Volume Mixer**. |
+| **Quick Search (`Ctrl+1..5`)** | Spotlight-style launcher across **Apps** (`FOLDERID_AppsFolder` + WIC icons), **Files & Recent**, **Inline CSP-Safe Calculator & System Actions**, **Rich Clipboard** (Text, `#RRGGBB` Swatches, `CF_DIB` Images, QR), and **Todo & Task Quick Finder**. |
+| **Deck, Rail, Grid, Overview & Scene** | Floating bottom **Deck** synced with Windows Taskbar pins + hover window thumbnails + Downloads Stack + Recycle Bin; top **Rail** exposing active window menus & shortcuts; full-screen **App Grid**; **Window Overview** with Virtual Desktops; left-edge **Scene** workspace; and **4 Hot Corners**. |
 
-### 4. Productivity, File Tools & AI Copilot
-- **File Shelf & Quick Actions:** Drag-and-drop temporary file tray with 50% image resize, lossless WIC JPG/PNG conversion, and one-click `.zip` compression saved alongside originals.
-- **LAN Wi-Fi QR File Transfer:** Spins up an ephemeral local HTTP server protected by a random session token and strict private-LAN/loopback IP filtering so phones can scan the QR code and pull files over local Wi-Fi with live transfer progress.
-- **Screen Color Picker (`Alt+C`):** Native pixel magnifier & sampler that copies `#RRGGBB` hex colors straight to Clipboard and visualizes swatches inline.
-- **Windows Calendar Companion & Todo:** Reads Windows Calendar (`ApplicationModel.Appointments`) for 10-minute pre-meeting countdowns with one-click **Join** buttons for Google Meet / Zoom / Microsoft Teams links; Todo list supports natural-language scheduling (`10m take medicine`, `tomorrow 08:00 ...`) and **two-way Google Tasks OAuth 2.0 loopback sync**.
-- **Pomodoro & Hydration:** Multi-mode focus timer (`Work`, `Study`, `Reading`, `Custom`) with persistent countdown across restarts, 7-day focus stats, and customizable water intake reminders.
-- **Multi-Model Streaming AI Copilot:** Native Rust SSE streaming chat supporting **Gemini 3.8 Flash**, **Claude Sonnet 4.6**, **Claude Opus 4.6**, **DeepSeek V4 Pro**, **DeepSeek V4.1 Flash**, **GPT-OSS 120B**, and **Muse Spark 1.3**, configurable thinking effort (`Fast` / `Low` / `Medium` / `High`), custom role presets, clipboard image paste (`Ctrl+V`), file drag-and-drop, arbitrary notch drag-resizing, and instant window capture (`Alt+S`).
+### 4. Productivity, File Tools & Portability
+- **LAN Wi-Fi QR File Transfer:** Ephemeral local HTTP server locked strictly to private RFC1918/loopback interfaces, protected by CSPRNG session tokens (`constant-time` comparison), explicit lifetime cap (15 min), and instant cancel/shutdown controls.
+- **File Shelf & Screen Color Picker (`Alt+C`):** 50% image resize, lossless WIC JPG/PNG conversion, one-click `.zip` creation, and pixel-accurate `#RRGGBB` sampler synced to Clipboard.
+- **Google Tasks & Windows Calendar:** `ApplicationModel.Appointments` 10-minute meeting countdown with instant Meet/Zoom/Teams join links; natural-language Todo reminders (`10m ...`, `tomorrow 08:00 ...`) with **PKCE `S256` OAuth 2.0** two-way Google Tasks sync & DPAPI token storage.
+- **1-File JSON Backup & Restore:** Export and restore settings, widgets, pins, focus logs, notes, and schedules into a single schema-validated `.json` package (strictly excluding private OAuth tokens and secrets).
 
 ---
 
@@ -106,31 +132,30 @@ Ready to use **Island v1.3.0** immediately on **Windows 10 / 11 (x64)** without 
 
 ```mermaid
 flowchart TB
-  subgraph FE["Frontend Windows (WebView2 · Vanilla HTML/CSS/JS)"]
+  subgraph FE["Frontend Windows (WebView2 · Zero-Bundler Vanilla HTML/CSS/JS)"]
     Main["Dynamic Island (main, notch_2..4)"]
+    MusicUI["Island Music (music)"]
     Overlay["Unified Overlay (quick_panel, quick_search, overlay_full)"]
-    ShellUI["Desktop Shell (dock, rail, desktop_widgets, scene_strip)"]
-    Settings["Settings Window (settings · 11 Tabs + About)"]
+    ShellUI["Desktop Shell (dock, rail, desktop_widgets_*, scene_strip)"]
+    Settings["Settings Window (settings · 11 Categories + About)"]
   end
 
-  subgraph Core["Rust Backend Core (src-tauri/src)"]
-    Lib["lib.rs (92 IPC Commands · Hotkeys · Tray · OAuth · AI Stream · Telemetry Loop)"]
-    Audio["island_audio.rs (WASAPI 512-FFT · IPolicyConfig · Volume OSD)"]
-    Sys["island_system.rs (Radios · Wi-Fi · BT · WMI/DDC · Calendar · Updater)"]
-    Search["island_search.rs (AppsFolder · WIC Icons · Clipboard DIB · Taskbar Pins)"]
-    WinShell["island_shell.rs (Window Thumbs · App Menus · Virtual Desktops · Scene)"]
+  subgraph Core["Native Core (Rust Backend · src-tauri/src)"]
+    Lib["lib.rs (126 IPC Commands · Win32/COM Event Loop · DPAPI · PKCE · Telemetry)"]
+    Audio["island_audio.rs (WASAPI 512-FFT · Per-App Mixer · IPolicyConfig)"]
+    MusicCore["island_music.rs + motly (Audio Engine · 10-Band EQ · 128 MB Cache)"]
+    Wall["island_wallpaper.rs + island_themes.rs (D3D11/MF Video · IDesktopWallpaper · Rollback)"]
+    Glass["island_taskbar_glass.rs + tap.cpp DLL (Win10/11 XAML & Acrylic Taskbar)"]
+    Sys["island_system.rs + island_search.rs + island_shell.rs (Radios · WIC · Virtual Desktops)"]
   end
 
-  FE <-->|"Tauri v2 IPC & 20 island-* Events"| Lib
+  FE <-->|"Tauri v2 Strict-Capability IPC & Targeted Events"| Lib
   Lib --- Audio
+  Lib --- MusicCore
+  Lib --- Wall
+  Lib --- Glass
   Lib --- Sys
-  Lib --- Search
-  Lib --- WinShell
-  WinShell -->|"Dynamic Click-Through Rects & Exit Recovery"| FE
 ```
-
-- **Decoupled Dual-Thread Native Loop:** Blocking COM/WinRT/WLAN/clipboard work runs on a dedicated `island-telemetry` `COINIT_MULTITHREADED` thread, keeping the adaptive Win32 cursor/hotkey/hit-test loop (`16ms` active / `36ms` idle) responsive with zero WebView2 UI stalls.
-- **Unified Design System (`src/theme-tokens.css`):** Shared glassmorphism tokens, `@starting-style` pop transitions, `linear()` spring physics, and custom range slider styling synchronized live across all windows via Tauri events.
 
 ---
 
@@ -138,14 +163,14 @@ flowchart TB
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Alt + Space` or `Ctrl + Shift + A` | Open Island AI Copilot |
-| `Alt + S` | Capture foreground window image directly to AI Copilot |
-| `Alt + C` | Launch Screen Color Picker (`#RRGGBB`) |
-| `Ctrl + Alt + N` | Quick-add Todo / natural-language reminder |
-| `Ctrl + Space` | Toggle **Quick Search** (`Ctrl + 1..4` switches tabs, `Esc` closes) |
+| `Ctrl + Space` | Toggle **Quick Search** (`Ctrl + 1..5` switches tabs, `Esc` closes) |
+| `Ctrl + Alt + C` | Toggle **Quick Panel** |
 | `Ctrl + Shift + Space` | Toggle **App Grid** |
 | `Ctrl + ↑` | Toggle **Window Overview** & Virtual Desktops |
-| `Ctrl + Alt + C` | Toggle **Quick Panel** |
+| `Alt + C` | Launch **Screen Color Picker** (`#RRGGBB`) |
+| `Ctrl + Alt + N` | Quick-add Todo / natural-language reminder |
+| `Alt + Space` / `Ctrl + Shift + A` | Open Island Assistant |
+| `Alt + S` | Capture active foreground window image into Island |
 | `Alt + \`` / `Alt + Shift + \`` | Cycle windows of the active app *(when Quick Window Shortcuts enabled)* |
 | `Ctrl + Alt + H` / `M` / `Q` | Hide / Minimize / Quit active app *(when Quick Window Shortcuts enabled)* |
 
@@ -154,13 +179,13 @@ flowchart TB
 ## Getting Started
 
 ### Prerequisites
-- **OS:** Windows 10 (19041+) or Windows 11 (`x64`)
+- **OS:** Windows 10 (`19041+`) or Windows 11 (`x64`)
 - **Runtime:** [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (pre-installed on Windows 11)
-- **Tooling:**
-  - [Node.js](https://nodejs.org/) v18 or newer (used solely for the `@tauri-apps/cli` runner)
-  - [Rust](https://www.rust-lang.org/tools/install) toolchain (Edition 2024) + Visual Studio Build Tools (C++ desktop workload)
+- **Toolchain (for building from source):**
+  - [Node.js](https://nodejs.org/) v18+ (`@tauri-apps/cli`)
+  - [Rust](https://www.rust-lang.org/tools/install) (Edition 2024) + Visual Studio Build Tools (C++ Desktop workload + Windows SDK `10.0.26100.0` for compiling `island-taskbar-tap.dll`)
 
-### Run in Development
+### Development & Production Build
 
 ```powershell
 git clone https://github.com/ThanhDuy-Dev2006/Island.git
@@ -169,44 +194,39 @@ npm install
 npm run tauri dev
 ```
 
-### Build Release Executable & NSIS Installer
+To build the optimized Windows Release executable & NSIS Setup (clean public binary without local env injection):
 
 ```powershell
+$env:ISLAND_SKIP_LOCAL_ENV = "1"
 npm run tauri build
 ```
 
 Compiled outputs:
-- Standalone binary: `src-tauri/target/release/island.exe`
-- Windows x64 installer: `src-tauri/target/release/bundle/nsis/Island_1.3.0_x64-setup.exe`
-
-> [!TIP]
-> You can download pre-built binaries directly from the [GitHub Releases](https://github.com/ThanhDuy-Dev2006/Island/releases) page once published, and check for updates directly inside **Settings → About**.
+- Standalone executable: `src-tauri/target/release/island.exe`
+- Native Taskbar helper: `src-tauri/resources/island-taskbar-tap.dll`
+- Windows x64 installer: `src-tauri/target/release/bundle/nsis/Island_1.3.1_x64-setup.exe`
 
 ---
 
-## Google Tasks OAuth 2.0
+## Google Tasks OAuth 2.0 Setup
 
-Source releases intentionally ship **without embedded OAuth credentials**. You can enable two-way Google Tasks sync in either of two ways:
+Public source & release binaries ship **without hardcoded OAuth secrets**. Enable two-way Google Tasks sync in either way:
 
-1. **Runtime Import (Recommended for Users):**
+1. **Runtime Import (Recommended):**
    - Create an **OAuth 2.0 Client ID (Desktop App)** in [Google Cloud Console](https://console.cloud.google.com/) with scopes `https://www.googleapis.com/auth/tasks` and `https://www.googleapis.com/auth/userinfo.email`.
-   - Open **Island Settings → Productivity & Health → Import `client_secret.json`** (or paste Client ID & Secret manually), then click **Connect**.
+   - Open **Island Settings → Productivity & Health → Google Tasks → Import `client_secret.json`** (or paste Client ID & Secret), then sign in.
 2. **Compile-Time Injection (Custom Maintainer Builds):**
-   ```powershell
-   $env:ISLAND_GOOGLE_CLIENT_ID = "your-desktop-client-id.apps.googleusercontent.com"
-   $env:ISLAND_GOOGLE_CLIENT_SECRET = "your-client-secret"
-   npm run tauri build
-   ```
+   - Set `$env:ISLAND_GOOGLE_CLIENT_ID` and `$env:ISLAND_GOOGLE_CLIENT_SECRET` (or place them in gitignored `.env.local`) before `npm run tauri build`.
 
 ---
 
-## Security, Privacy & Safety
+## Security & Privacy
 
-- **Explicit Capability Allowlist:** `src-tauri/capabilities/default.json` grants permissions strictly to the 10 named Island windows (`main`, `notch_*`, `settings`, `quick_panel`, `quick_search`, `overlay_full`, `dock`, `rail`, `desktop_widgets`, `scene_strip`) — never `*`.
-- **OAuth Token Isolation:** `google_tasks.txt` is explicitly blocked from generic `save_data_file` / `load_data_file` IPC calls and managed exclusively by dedicated Rust auth commands.
-- **Secret Scrubbing:** `save_data_file` sanitizes `settings.txt` before persisting to disk so credentials are never accidentally written into frontend preference dumps.
-- **Safe Desktop Shell Recovery:** Enabling experimental Taskbar auto-hide (`hideTaskbar`) or Scene mode (`enableScene`) defaults to `false`; both startup guards and `RunEvent::Exit` automatically restore the Windows Taskbar, reset software display gamma, and unpark all Scene windows if Island exits unexpectedly.
-- **Local LAN QR Guardrails:** The temporary QR file server binds strictly to private RFC1918/loopback subnets with per-session random URL tokens and instant shutdown when finished.
+- **Strict Content Security Policy & Zero Dynamic Code Eval:** Enforced in `tauri.conf.json` (`script-src 'self'; object-src 'none'; frame-ancestors 'none'`) with a custom recursive math parser replacing all dynamic eval calls.
+- **Explicit Window Capabilities & Caller Validation:** `capabilities/default.json` authorizes only the 11 named Island window labels (never `*`), and backend IPC handlers verify caller labels for sensitive file, explorer, screenshot, and overlay commands.
+- **DPAPI Token Protection & PKCE `S256`:** Google Tasks & Music session credentials (`google_tasks.txt`, `music_account.dat`) are protected using Windows DPAPI (`CryptProtectData`), isolated from generic data IPC and backups, and authenticated using CSPRNG PKCE `S256` verification.
+- **SoundCloud Third-Party Intermediary Notice:** When signing in to remote SoundCloud features in **Island Music**, authentication and authenticated API calls pass through `motlysuana.org`, a third-party intermediary service not operated or audited by Island; local favorites, playlists, queue history, and public playback require no account login.
+- **Atomic File Writes & Exit Safety Recovery:** Data saves use `MoveFileExW` atomic replacement with rollback journaling; unexpected exits, Explorer restarts, fullscreen exits, and shutdowns restore Taskbar state, Taskbar Glass brushes, display gamma, and parked windows cleanly.
 
 ---
 
@@ -214,54 +234,67 @@ Source releases intentionally ship **without embedded OAuth credentials**. You c
 
 ```text
 Island/
-├── package.json                  # Tauri CLI scripts (v1.3.0, zero frontend bundler)
-├── README.md                     # Documentation (English)
-├── README.vi.md                  # Documentation (Tiếng Việt)
-├── src/                          # WebView2 Vanilla HTML / CSS / JS frontend
-│   ├── theme-tokens.css          # Shared Dark/Light tokens, accents, springs & glass styles
-│   ├── index.html / styles.css / main.js        # Dynamic Island, Capsule, 16-Band FFT, AI, Todos
+├── package.json                      # Tauri v2 CLI runner (v1.3.1, zero frontend bundler)
+├── LICENSE                           # GNU General Public License v3.0 only
+├── THIRD_PARTY_NOTICES_MOTLY.md      # Attribution & GPL-3.0 notices for the Music engine
+├── THIRD_PARTY_NOTICES_TASKBAR.md    # Attribution & GPL-3.0 notices for Taskbar Glass
+├── README.md                         # Documentation (English)
+├── README.vi.md                      # Documentation (Tiếng Việt)
+├── scripts/                          # Automated IPC, security, lock-safety & UI verification suites
+├── src/                              # WebView2 Vanilla HTML / CSS / JS frontend
+│   ├── theme-tokens.css              # Design tokens, dark/light themes, accents & springs
+│   ├── unified-ui.css / ui-preferences.js # Shared shell styling & appearance sync cache
+│   ├── index.html / styles.css / main.js        # Dynamic Island, SVG shell, Capsule, lyrics relay
+│   ├── music.html / music.css / music.js        # Island Music editorial player, shelves & EQ UI
 │   ├── overlay.html / overlay.css / overlay.js  # Quick Panel, Quick Search, App Grid, Overview
 │   ├── dock.html / dock.css / dock.js           # Floating Deck & Windows Taskbar pin sync
-│   ├── rail.html / rail.css / rail.js           # Top edge Rail & foreground app menus
-│   ├── widgets.html / widgets.css / widgets.js  # Desktop Widgets (7 types) & Scene switcher
-│   ├── settings.html / settings.css / settings.js # Resizable glass Settings (11 tabs + About)
-│   └── pet-*.svg / robot-avatar-dark.svg / icon.png # 13 animated Pet avatars & app icon
-└── src-tauri/                    # Rust Tauri v2 & Win32/COM/WASAPI backend
-    ├── Cargo.toml                # Crates & optimized LTO Release profile
-    ├── tauri.conf.json           # Multi-window config & NSIS bundle target
-    ├── hooks.nsh                 # NSIS installer Windows startup & cleanup hooks
-    ├── capabilities/default.json # Explicit 10-window capability permissions
-    ├── icons/                    # Application icons (.ico / .png / Store tiles)
+│   ├── rail.html / rail.css / rail.js           # Top edge Rail & active app context menus
+│   ├── widgets.html / widgets.css / widgets.js  # 33 Desktop Widgets, Themes & Scene Workspace
+│   ├── widget-collections.js / widget-collections.css # 9 curated widget-only collections (50 components)
+│   ├── widget-bulk.js / widget-bulk.css         # Multi-select bulk size/color widget editor
+│   ├── settings.html / settings.css / settings-design.css / settings.js # 12-page Settings shell
+│   ├── themes/                       # 4 bundled widget & wallpaper theme manifests + previews
+│   ├── fonts/ & assets/              # Bundled fonts, volumetric mist & collection previews
+│   └── pet-*.svg / *.png             # Interactive SVG companions & app icons
+└── src-tauri/                        # Native Rust & C++/WinRT backend
+    ├── Cargo.toml / build.rs         # Dependencies, env loader & native Taskbar TAP DLL build
+    ├── tauri.conf.json / hooks.nsh   # Window defaults, strict CSP & NSIS setup hooks
+    ├── capabilities/default.json     # Explicit 11-window capability allowlist
+    ├── native/taskbar_glass/         # Native x64 C++/WinRT Taskbar integration (tap.cpp)
     └── src/
-        ├── main.rs               # Binary entry point
-        ├── lib.rs                # 92 IPC commands, hotkeys, tray, OAuth, AI SSE, telemetry loop
-        ├── island_audio.rs       # WASAPI 512-sample FFT loopback, IPolicyConfig, OSD control
-        ├── island_system.rs      # Wi-Fi/BT radios, WMI/DDC/Gamma brightness, Calendar, Updater
-        ├── island_search.rs      # AppsFolder index, WIC PNG icons, CF_DIB clipboard, Taskbar pins
-        └── island_shell.rs       # PrintWindow thumbs, Virtual Desktops, App Menus, Scene recovery
+        ├── lib.rs                    # 126 IPC commands, event-driven Win32/COM core, OAuth, DPAPI
+        ├── island_audio.rs           # WASAPI 512-FFT loopback, per-app mixer & output switcher
+        ├── island_music.rs & motly/  # Native music player adapter, 10-band EQ & disk cache
+        ├── island_wallpaper.rs       # Shared D3D11/Media Foundation video & IDesktopWallpaper
+        ├── island_themes.rs          # Theme schemas, monitor layouts & rollback transactions
+        ├── island_taskbar_glass.rs   # Windows 10/11 Taskbar Glass lifecycle controller
+        ├── island_system.rs          # Radios, Wi-Fi/BT, WMI/DDC/Gamma, Calendar, Updater
+        ├── island_search.rs          # Apps/Files indexer, WIC PNG icons, Clipboard & Taskbar pins
+        └── island_shell.rs           # PrintWindow thumbnails, Virtual Desktops, Menus & Scene
 ```
 
 ---
 
 ## Verification
 
-Run the built-in syntax checks, Rust unit tests, and static compiler verification before submitting changes:
-
 ```powershell
-node --check src\main.js
-node --check src\settings.js
-node --check src\overlay.js
-node --check src\dock.js
-node --check src\rail.js
-node --check src\widgets.js
+node --check src\main.js src\settings.js src\music.js src\overlay.js src\dock.js src\rail.js src\widgets.js src\ui-preferences.js src\widget-collections.js src\widget-bulk.js
+node scripts\verify_island_integration.cjs
+node scripts\verify_security_regressions.cjs
+node scripts\verify_ui_lock_safety.cjs
+node scripts\verify_widget_persistence.cjs
+node scripts\verify_notch_bounds_retry.cjs
+node scripts\verify_widget_lyrics.cjs
 
-cargo test --manifest-path src-tauri\Cargo.toml
-cargo check --manifest-path src-tauri\Cargo.toml
+cargo check --manifest-path src-tauri\Cargo.toml --tests
+cargo test --manifest-path src-tauri\Cargo.toml --lib
 ```
 
 ---
 
-## Contributing & Support
+## Credits & References
 
-- Found a bug or want to propose an improvement? Open an [Issue](https://github.com/ThanhDuy-Dev2006/Island/issues) or submit a Pull Request targeting `main`.
-- Built and maintained by [ThanhDuy-Dev2006](https://github.com/ThanhDuy-Dev2006).
+- **Music Engine Reference:** Adapted with gratitude from **[MotlySCL](https://github.com/motly-suana/MotlySCL)** by **Motlysuana** — https://github.com/motly-suana/MotlySCL (`GPL-3.0`, see [THIRD_PARTY_NOTICES_MOTLY.md](THIRD_PARTY_NOTICES_MOTLY.md) & [src/music-licenses.txt](src/music-licenses.txt)).
+- **Taskbar Glass Notices:** Architecture compliance and corresponding source details documented in [THIRD_PARTY_NOTICES_TASKBAR.md](THIRD_PARTY_NOTICES_TASKBAR.md).
+- **License:** Distributed under **GNU General Public License v3.0 only (`GPL-3.0-only`)** — see [LICENSE](LICENSE).
+- **Maintainer:** [ThanhDuy-Dev2006](https://github.com/ThanhDuy-Dev2006) · [Issues](https://github.com/ThanhDuy-Dev2006/Island/issues)
