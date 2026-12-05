@@ -51,6 +51,13 @@
   );
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: var(--ease-smooth);
+  --dur-open: 340ms;
+  --dur-close: 270ms;
+  --dur-switch: 240ms;
+  --dur-hover: 150ms;
+  --ease-open: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-close: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring-gentle: cubic-bezier(0.22, 1.04, 0.36, 1);
 }
 
 [hidden] {
@@ -186,9 +193,9 @@
   opacity: 1;
   transform: translateY(0) scale(1);
   transition:
-    display 0.24s,
-    opacity 0.2s ease-out,
-    transform 0.34s var(--spring-phy);
+    display var(--dur-close),
+    opacity 230ms var(--ease-close),
+    transform var(--dur-open) var(--ease-open);
   transition-behavior: allow-discrete;
 }
 
@@ -202,6 +209,8 @@
 .anim-pop:where([hidden], [data-closing]) {
   opacity: 0;
   transform: translateY(-6px) scale(0.96);
+  transition-duration: var(--dur-close);
+  transition-timing-function: var(--ease-close);
 }
 
 .anim-pop[hidden] {
