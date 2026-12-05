@@ -34,11 +34,12 @@ body {
   justify-content: space-between;
   gap: 12px;
   pointer-events: none;
-  transition: transform 0.24s var(--spring-phy), opacity 0.18s ease;
+  transition: transform 300ms var(--ease-open, cubic-bezier(0.22, 1, 0.36, 1)), opacity 220ms var(--ease-open, ease);
 }
 .rail-bar.auto-hidden {
   transform: translateY(-40px);
   opacity: 0;
+  transition: transform 240ms var(--ease-close, cubic-bezier(0.4, 0, 0.2, 1)), opacity 200ms var(--ease-close, ease);
 }
 
 .rail-pill {
@@ -99,7 +100,7 @@ body {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
-  transition: background 0.12s ease;
+  transition: background var(--dur-hover, 150ms) ease;
 }
 .rail-btn:hover,
 .rail-btn.open {
@@ -204,4 +205,14 @@ body {
   height: 1px;
   background: var(--glass-border);
   margin: 4px 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-bar,
+  .rail-bar.auto-hidden,
+  .rail-btn,
+  .rail-drop,
+  .rail-drop-item {
+    transition-duration: 0.001ms !important;
+  }
 }
