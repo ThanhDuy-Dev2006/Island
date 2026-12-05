@@ -1,18 +1,21 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::Duration;
 use windows::core::{Interface, GUID, PCSTR, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY, S_OK};
 use windows::Win32::Media::Audio::{
     eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive,
-    AudioSessionStateInactive, IAudioCaptureClient, IAudioClient, IAudioSessionControl,
-    IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionManager2, IMMDevice,
-    IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED,
-    AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
+    AudioSessionStateInactive, EDataFlow, ERole, IAudioCaptureClient, IAudioClient,
+    IAudioSessionControl, IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionManager2,
+    IMMDevice, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
+    ISimpleAudioVolume, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED,
+    AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE, DEVICE_STATE_ACTIVE, WAVEFORMATEX,
+    WAVEFORMATEXTENSIBLE,
 };
+use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
@@ -33,16 +36,56 @@ pub const FLOOR: f32 = 0.0;
 
 static BAND_ATOMICS: [AtomicU32; BANDS] = [const { AtomicU32::new(0) }; BANDS];
 static SPEC_ATOMICS: [AtomicU32; SPEC] = [const { AtomicU32::new(0) }; SPEC];
+static LATEST_PEAK_BITS: AtomicU32 = AtomicU32::new(0);
 static OUTPUT_NAME: Mutex<String> = Mutex::new(String::new());
 static STARTED: OnceLock<()> = OnceLock::new();
 static ACTIVE_AUDIO: AtomicBool = AtomicBool::new(false);
-static PAUSED_FOR_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+static AUDIO_CAPTURE_DEMAND: AtomicBool = AtomicBool::new(true);
+static FULLSCREEN_PAUSED: AtomicBool = AtomicBool::new(false);
+static LOOPBACK_EXITING: AtomicBool = AtomicBool::new(false);
+static DEFAULT_DEVICE_EPOCH: AtomicU64 = AtomicU64::new(0);
+static LOOPBACK_WAKE: OnceLock<(Mutex<u64>, Condvar)> = OnceLock::new();
+
+fn loopback_wake() -> &'static (Mutex<u64>, Condvar) {
+    LOOPBACK_WAKE.get_or_init(|| (Mutex::new(0), Condvar::new()))
+}
+
+fn wake_loopback() {
+    let (lock, cv) = loopback_wake();
+    let mut seq = lock.lock().unwrap_or_else(|e| e.into_inner());
+    *seq = seq.wrapping_add(1);
+    cv.notify_all();
+}
+
+pub fn set_audio_capture_demand(demanded: bool) {
+    let prev = AUDIO_CAPTURE_DEMAND.swap(demanded, Ordering::AcqRel);
+    if !demanded {
+        store_silent_zero();
+    }
+    if prev != demanded {
+        wake_loopback();
+    }
+}
 
 pub fn set_paused_for_fullscreen(paused: bool) {
-    let prev = PAUSED_FOR_FULLSCREEN.swap(paused, Ordering::Relaxed);
+    let prev = FULLSCREEN_PAUSED.swap(paused, Ordering::Release);
     if paused && !prev {
         store_silent_zero();
     }
+    if prev != paused {
+        wake_loopback();
+    }
+}
+
+pub fn stop_loopback() {
+    LOOPBACK_EXITING.store(true, Ordering::Release);
+    AUDIO_CAPTURE_DEMAND.store(false, Ordering::Release);
+    store_silent_zero();
+    wake_loopback();
+}
+
+pub fn default_device_epoch() -> u64 {
+    DEFAULT_DEVICE_EPOCH.load(Ordering::Acquire)
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -303,16 +346,119 @@ fn store_silent_zero() {
     for a in &SPEC_ATOMICS {
         a.store(0, Ordering::Relaxed);
     }
+    LATEST_PEAK_BITS.store(0, Ordering::Relaxed);
     ACTIVE_AUDIO.store(false, Ordering::Relaxed);
+}
+
+#[windows::core::implement(IMMNotificationClient)]
+struct DefaultAudioNotify {
+    device_changed: Arc<AtomicBool>,
+}
+
+impl IMMNotificationClient_Impl for DefaultAudioNotify_Impl {
+    fn OnDeviceStateChanged(
+        &self,
+        _pwstrdeviceid: &PCWSTR,
+        _dwnewstate: DEVICE_STATE,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnDeviceAdded(&self, _pwstrdeviceid: &PCWSTR) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnDeviceRemoved(&self, _pwstrdeviceid: &PCWSTR) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnDefaultDeviceChanged(
+        &self,
+        flow: EDataFlow,
+        role: ERole,
+        _pwstrdefaultdeviceid: &PCWSTR,
+    ) -> windows::core::Result<()> {
+        if flow == eRender && (role == eConsole || role == eMultimedia) {
+            self.device_changed.store(true, Ordering::Release);
+            DEFAULT_DEVICE_EPOCH.fetch_add(1, Ordering::Release);
+            wake_loopback();
+        }
+        Ok(())
+    }
+
+    fn OnPropertyValueChanged(
+        &self,
+        _pwstrdeviceid: &PCWSTR,
+        _key: &PROPERTYKEY,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+}
+
+struct NotifyRegGuard {
+    enumerator: IMMDeviceEnumerator,
+    client: IMMNotificationClient,
+}
+
+impl Drop for NotifyRegGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self
+                .enumerator
+                .UnregisterEndpointNotificationCallback(&self.client);
+        }
+    }
+}
+
+fn park_until_capture_active(device_changed: Option<&AtomicBool>) {
+    let (lock, cv) = loopback_wake();
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    while (!AUDIO_CAPTURE_DEMAND.load(Ordering::Acquire)
+        || FULLSCREEN_PAUSED.load(Ordering::Acquire))
+        && !LOOPBACK_EXITING.load(Ordering::Acquire)
+        && !device_changed.is_some_and(|f| f.load(Ordering::Acquire))
+    {
+        guard = cv.wait(guard).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+fn wait_loopback_interruptible(dur: Duration, device_changed: Option<&AtomicBool>) {
+    let (lock, cv) = loopback_wake();
+    let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if !AUDIO_CAPTURE_DEMAND.load(Ordering::Acquire)
+        || FULLSCREEN_PAUSED.load(Ordering::Acquire)
+        || LOOPBACK_EXITING.load(Ordering::Acquire)
+        || device_changed.is_some_and(|f| f.load(Ordering::Acquire))
+    {
+        return;
+    }
+    let _ = cv
+        .wait_timeout(guard, dur)
+        .unwrap_or_else(|e| e.into_inner());
 }
 
 unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static str> {
     let enumerator: IMMDeviceEnumerator =
         unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
             .map_err(|_| "enumerator")?;
+    let device_changed = Arc::new(AtomicBool::new(false));
+    let notify_client: IMMNotificationClient = DefaultAudioNotify {
+        device_changed: device_changed.clone(),
+    }
+    .into();
+    let _notify_guard =
+        if unsafe { enumerator.RegisterEndpointNotificationCallback(&notify_client) }.is_ok() {
+            Some(NotifyRegGuard {
+                enumerator: enumerator.clone(),
+                client: notify_client,
+            })
+        } else {
+            None
+        };
+    device_changed.store(false, Ordering::Release);
+
     let device = unsafe { enumerator.GetDefaultAudioEndpoint(eRender, eConsole) }
         .map_err(|_| "no default audio endpoint")?;
-    let id = device_id(&device);
     if let Some(name) = read_device_friendly_name(&device) {
         if let Ok(mut g) = OUTPUT_NAME.lock() {
             *g = name;
@@ -346,39 +492,123 @@ unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static s
         return Err("invalid channels");
     }
     let capture: IAudioCaptureClient = unsafe { client.GetService() }.map_err(|_| "capture service")?;
+    // Endpoint meter & volume mute let us skip loopback capture when silent/muted.
+    let meter: Option<IAudioMeterInformation> = unsafe { device.Activate(CLSCTX_ALL, None) }.ok();
+    let ep_vol: Option<IAudioEndpointVolume> = unsafe { device.Activate(CLSCTX_ALL, None) }.ok();
     unsafe { client.Start() }.map_err(|_| "start")?;
 
     let mut mono: Vec<f32> = Vec::with_capacity(4096);
-    let mut last_check = Instant::now();
     let mut silent_runs = 0u32;
+    let mut silent_backoff_step = 0u8;
+    let mut capturing = true;
 
     loop {
-        if PAUSED_FOR_FULLSCREEN.load(Ordering::Relaxed) {
-            if ACTIVE_AUDIO.load(Ordering::Relaxed) {
-                store_silent_zero();
+        if LOOPBACK_EXITING.load(Ordering::Acquire) {
+            let _ = unsafe { client.Stop() };
+            return Ok(());
+        }
+        if device_changed.load(Ordering::Acquire) {
+            let _ = unsafe { client.Stop() };
+            return Err("default audio device changed");
+        }
+
+        if !AUDIO_CAPTURE_DEMAND.load(Ordering::Acquire)
+            || FULLSCREEN_PAUSED.load(Ordering::Acquire)
+        {
+            if capturing {
+                unsafe { client.Stop() }.map_err(|_| "pause capture")?;
+                capturing = false;
             }
-            std::thread::sleep(Duration::from_millis(250));
+            store_silent_zero();
+            park_until_capture_active(Some(&device_changed));
+            if device_changed.load(Ordering::Acquire) {
+                return Err("default audio device changed");
+            }
             continue;
         }
-        let sleep_ms = if silent_runs > 35 { 150 } else { 32 };
-        std::thread::sleep(Duration::from_millis(sleep_ms));
 
-        if last_check.elapsed() >= Duration::from_secs(2) {
-            last_check = Instant::now();
-            if let Ok(d) = unsafe { enumerator.GetDefaultAudioEndpoint(eRender, eConsole) } {
-                if device_id(&d) != id {
-                    let _ = unsafe { client.Stop() };
-                    return Err("default audio device changed");
+        if silent_runs > 35 {
+            let is_muted = ep_vol
+                .as_ref()
+                .and_then(|v| unsafe { v.GetMute() }.ok())
+                .is_some_and(|b| b.as_bool());
+
+            if is_muted || meter.is_some() {
+                if capturing {
+                    unsafe { client.Stop() }.map_err(|_| "pause capture")?;
+                    capturing = false;
+                    store_silent_zero();
                 }
+                if is_muted {
+                    silent_backoff_step = 0;
+                    wait_loopback_interruptible(Duration::from_millis(500), Some(&device_changed));
+                    continue;
+                }
+                let peak = meter
+                    .as_ref()
+                    .and_then(|m| unsafe { m.GetPeakValue() }.ok())
+                    .unwrap_or(0.0);
+                if peak < 0.0005 {
+                    let backoff_ms = match silent_backoff_step {
+                        0 => 150,
+                        1 => 350,
+                        _ => 600,
+                    };
+                    silent_backoff_step = silent_backoff_step.saturating_add(1).min(2);
+                    wait_loopback_interruptible(
+                        Duration::from_millis(backoff_ms),
+                        Some(&device_changed),
+                    );
+                    continue;
+                }
+                LATEST_PEAK_BITS.store(peak.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+                ACTIVE_AUDIO.store(true, Ordering::Relaxed);
+                silent_backoff_step = 0;
             }
+        }
+
+        if !capturing {
+            // Discard queued pre-pause samples before restarting the FFT.
+            unsafe { client.Reset() }.map_err(|_| "reset capture")?;
+            unsafe { client.Start() }.map_err(|_| "resume capture")?;
+            *analyzer = Analyzer::new();
+            silent_runs = 0;
+            silent_backoff_step = 0;
+            capturing = true;
+        }
+
+        let sleep_ms = if silent_runs > 35 {
+            let ms = match silent_backoff_step {
+                0 => 150,
+                1 => 350,
+                _ => 600,
+            };
+            silent_backoff_step = silent_backoff_step.saturating_add(1).min(2);
+            ms
+        } else {
+            32
+        };
+        wait_loopback_interruptible(Duration::from_millis(sleep_ms), Some(&device_changed));
+
+        if device_changed.load(Ordering::Acquire) {
+            let _ = unsafe { client.Stop() };
+            return Err("default audio device changed");
+        }
+        if !AUDIO_CAPTURE_DEMAND.load(Ordering::Acquire)
+            || FULLSCREEN_PAUSED.load(Ordering::Acquire)
+        {
+            continue;
         }
 
         let mut had_audio = false;
+        let mut had_packets = false;
+        let mut frame_peak = 0.0f32;
         loop {
             let n = unsafe { capture.GetNextPacketSize() }.map_err(|_| "device invalidated")?;
             if n == 0 {
                 break;
             }
+            had_packets = true;
             let (mut data, mut frames, mut flags) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
             unsafe { capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None) }
                 .map_err(|_| "get buffer")?;
@@ -401,7 +631,11 @@ unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static s
                     }
                 }
                 let s = acc / channels as f32;
-                if s.abs() > 0.0005 {
+                let abs_s = s.abs();
+                if abs_s > frame_peak {
+                    frame_peak = abs_s;
+                }
+                if abs_s > 0.0005 {
                     had_audio = true;
                 }
                 mono.push(s);
@@ -424,8 +658,13 @@ unsafe fn run_loopback_session(analyzer: &mut Analyzer) -> Result<(), &'static s
 
         if had_audio {
             silent_runs = 0;
+            silent_backoff_step = 0;
+            LATEST_PEAK_BITS.store(frame_peak.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
             ACTIVE_AUDIO.store(true, Ordering::Relaxed);
         } else {
+            if had_packets {
+                LATEST_PEAK_BITS.store(frame_peak.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+            }
             silent_runs = silent_runs.saturating_add(1);
             if silent_runs > 12 {
                 store_silent_zero();
@@ -442,24 +681,40 @@ pub fn start_loopback() {
                 let _com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
                 let mut analyzer = Analyzer::new();
                 loop {
-                    if PAUSED_FOR_FULLSCREEN.load(Ordering::Relaxed) {
-                        if ACTIVE_AUDIO.load(Ordering::Relaxed) {
-                            store_silent_zero();
+                    if LOOPBACK_EXITING.load(Ordering::Acquire) {
+                        store_silent_zero();
+                        break;
+                    }
+                    if !AUDIO_CAPTURE_DEMAND.load(Ordering::Acquire)
+                        || FULLSCREEN_PAUSED.load(Ordering::Acquire)
+                    {
+                        store_silent_zero();
+                        park_until_capture_active(None);
+                        if LOOPBACK_EXITING.load(Ordering::Acquire) {
+                            break;
                         }
-                        std::thread::sleep(Duration::from_millis(250));
                         continue;
                     }
-                    if let Err(_) = unsafe { run_loopback_session(&mut analyzer) } {
+                    if unsafe { run_loopback_session(&mut analyzer) }.is_err() {
                         store_silent_zero();
-                        std::thread::sleep(Duration::from_millis(2000));
+                        wait_loopback_interruptible(Duration::from_millis(2000), None);
                     }
                 }
-                #[allow(unreachable_code)]
                 if _com {
                     unsafe { CoUninitialize() };
                 }
             });
     });
+}
+
+pub fn latest_peak() -> f32 {
+    if !ACTIVE_AUDIO.load(Ordering::Relaxed)
+        || !AUDIO_CAPTURE_DEMAND.load(Ordering::Acquire)
+        || FULLSCREEN_PAUSED.load(Ordering::Acquire)
+    {
+        return 0.0;
+    }
+    f32::from_bits(LATEST_PEAK_BITS.load(Ordering::Relaxed)).clamp(0.0, 1.0)
 }
 
 pub fn latest_bands() -> [u8; BANDS] {
@@ -566,6 +821,8 @@ pub fn set_default_audio_output(device_id_str: &str) -> Result<(), String> {
         outcome
     };
     if res.is_ok() {
+        DEFAULT_DEVICE_EPOCH.fetch_add(1, Ordering::Release);
+        wake_loopback();
         // Refresh cached name
         for d in list_audio_outputs() {
             if d.is_default {
@@ -806,5 +1063,22 @@ mod tests {
         assert!(r.iter().all(|(a, b)| b > a));
         assert!(r.windows(2).all(|w| w[0].1 == w[1].0));
         assert!(r[SPEC - 1].1 >= 200);
+    }
+
+    #[test]
+    fn demand_gate_zeros_peak_and_bands() {
+        LATEST_PEAK_BITS.store(0.65f32.to_bits(), Ordering::Relaxed);
+        BAND_ATOMICS[0].store(55, Ordering::Relaxed);
+        SPEC_ATOMICS[0].store(72, Ordering::Relaxed);
+        ACTIVE_AUDIO.store(true, Ordering::Relaxed);
+        set_audio_capture_demand(true);
+        assert!((latest_peak() - 0.65).abs() < 1e-5);
+
+        set_audio_capture_demand(false);
+        assert_eq!(latest_peak(), 0.0);
+        assert_eq!(latest_bands(), [0; BANDS]);
+        assert_eq!(latest_spectrum(), [0; SPEC]);
+
+        set_audio_capture_demand(true);
     }
 }
