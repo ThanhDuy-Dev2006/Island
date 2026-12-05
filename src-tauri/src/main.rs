@@ -15,7 +15,7 @@ const LOW_MEM_WEBVIEW2_ARGS: &str = concat!(
     "--disable-domain-reliability ",
     "--no-pings ",
     "--disable-speech-api ",
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,AutofillServerCommunication,OptimizationHints,MediaRouter,DialMediaRouteProvider"
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,AutofillServerCommunication,OptimizationHints,MediaRouter,DialMediaRouteProvider,SpareRendererForSitePerProcess,BackForwardCache"
 );
 
 fn main() {
