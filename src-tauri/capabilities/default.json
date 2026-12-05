@@ -2,7 +2,20 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the island and settings windows",
-  "windows": ["main", "notch_*", "settings", "quick_panel", "quick_search", "overlay_full", "dock", "rail", "desktop_widgets", "scene_strip"],
+  "windows": [
+    "main",
+    "notch_*",
+    "settings",
+    "quick_panel",
+    "quick_search",
+    "overlay_full",
+    "dock",
+    "rail",
+    "desktop_widgets",
+    "desktop_widgets_*",
+    "scene_strip",
+    "music"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -10,7 +23,6 @@
     "core:window:allow-minimize",
     "core:window:allow-hide",
     "core:window:allow-show",
-    "core:window:allow-set-focus",
-    "opener:default"
+    "core:window:allow-set-focus"
   ]
 }
