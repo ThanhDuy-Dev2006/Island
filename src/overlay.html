@@ -6,8 +6,9 @@
   <title>Island Overlay</title>
   <link rel="stylesheet" href="theme-tokens.css" />
   <link rel="stylesheet" href="overlay.css" />
+<link rel="stylesheet" href="unified-ui.css" />
 </head>
-<body>
+<body data-ui="overlay">
   <div class="ov-backdrop" id="ovBackdrop">
     <!-- 1. QUICK PANEL (CONTROL CENTER) -->
     <section class="ov-panel glass-surface anim-pop" id="viewQuickPanel" hidden aria-label="Bảng điều khiển nhanh">
@@ -263,5 +264,6 @@
   </div>
   <div class="ov-toast" id="ovToast" hidden></div>
   <script src="overlay.js"></script>
+<script src="ui-preferences.js"></script>
 </body>
 </html>
