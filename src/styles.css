@@ -67,7 +67,7 @@ button:active {
 .mn {
   --w: 150px;
   --h: 30px;
-  --r: 14px;
+  --r: 20px;
   --e: 10px;
   position: relative;
   width: var(--w);
@@ -77,15 +77,11 @@ button:active {
   backface-visibility: hidden;
   background: #000000;
   border-radius: 0 0 var(--r) var(--r);
-  /* Lucian UX/UI Prompt #459 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#459 */
-  transition: width 0.52s cubic-bezier(0.3, 1.32, 0.5, 1),
-              height 0.52s cubic-bezier(0.3, 1.32, 0.5, 1),
-              border-radius 0.48s cubic-bezier(0.3, 1.2, 0.5, 1),
-              transform 0.45s cubic-bezier(0.34, 1.6, 0.5, 1);
   font-family: var(--ui);
   color: #ffffff;
   font-size: 13px;
   line-height: 1;
+  transition: box-shadow 180ms var(--ease-close, ease), background-color 180ms var(--ease-close, ease);
 }
 
 /* Concave Top-Edge Ears (seamless blend into screen top bezel) */
@@ -112,38 +108,38 @@ button:active {
 
 /* Notch State Dimensions */
 .mn[data-s="pet"] {
-  --w: 155px !important;
-  --h: 32px !important;
-  --r: 15px !important;
-  --e: 11px !important;
+  --w: 166px !important;
+  --h: 34px !important;
+  --r: 20px !important;
+  --e: 13px !important;
 }
 
 .mn[data-s="both"] {
-  --w: 176px !important;
-  --h: 32px !important;
-  --r: 15px !important;
-  --e: 11px !important;
+  --w: 188px !important;
+  --h: 34px !important;
+  --r: 20px !important;
+  --e: 13px !important;
 }
 
 .mn[data-s="idle"] {
-  --w: 150px !important;
-  --h: 30px !important;
-  --r: 14px !important;
-  --e: 10px !important;
+  --w: 160px !important;
+  --h: 32px !important;
+  --r: 19px !important;
+  --e: 12px !important;
 }
 
 .mn[data-s="mini-lyrics"] {
-  --w: var(--mini-lyr-w, 260px) !important;
-  --h: 30px !important;
-  --r: 15px !important;
-  --e: 10px !important;
+  --w: var(--mini-lyr-w, 264px) !important;
+  --h: 32px !important;
+  --r: 19px !important;
+  --e: 12px !important;
 }
 
 .mn[data-s="capsule"] {
-  --w: var(--cap-w, 236px) !important;
-  --h: 32px !important;
-  --r: 18px !important;
-  --e: 10px !important;
+  --w: var(--cap-w, 240px) !important;
+  --h: 34px !important;
+  --r: 20px !important;
+  --e: 13px !important;
 }
 
 .mn[data-s="music"],
@@ -157,37 +153,37 @@ button:active {
 .mn[data-s="prayer"] {
   --w: 480px !important;
   --h: 140px !important;
-  --r: 32px;
-  --e: 22px;
+  --r: 36px;
+  --e: 20px;
 }
 
 .mn[data-s="ai"] {
   --w: var(--ai-w, 520px) !important;
   --h: var(--ai-h, 220px) !important;
-  --r: 34px;
-  --e: 22px;
+  --r: 38px;
+  --e: 20px;
 }
 
 .mn[data-s="lyrics"] {
   --w: 520px !important;
   --h: 140px !important;
-  --r: 32px;
-  --e: 22px;
+  --r: 36px;
+  --e: 20px;
 }
 
 .mn[data-s="settings"] {
   --w: 480px !important;
   --h: 308px !important;
-  --r: 32px;
-  --e: 22px;
+  --r: 36px;
+  --e: 20px;
 }
 
 .mn[data-s="bt"],
 .mn[data-s="charge"] {
-  --w: 310px !important;
+  --w: 314px !important;
   --h: 60px !important;
-  --r: 19px !important;
-  --e: 13px !important;
+  --r: 26px !important;
+  --e: 15px !important;
 }
 
 .mn:not([data-s="pet"]):not([data-s="both"]):not([data-s="idle"]):not([data-s="mini-lyrics"]):not([data-s="capsule"]) {
@@ -198,44 +194,51 @@ button:active {
     0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
-/* Layer Visibility & Ultra-Smooth Page Transitions */
+/* Layer Visibility & Compositor Page Transitions */
 .ly {
   position: absolute;
   inset: 0;
   overflow: hidden;
   border-radius: inherit;
+  contain: layout style paint;
   opacity: 0;
   visibility: hidden;
   transform: translate3d(0, 0, 0);
-  transition: opacity 0.16s ease, transform 0.2s var(--spring), visibility 0.16s ease;
   pointer-events: none;
 }
 
 /* NGẮT HOÀN TOÀN RENDER TREE & KEYFRAMES CỦA MỌI LỚP ĐANG ẨN ĐỂ WEBVIEW2 ĂN 0% CPU KHI MỞ RỘNG HOẶC THU GỌN */
-.mn:not([data-s="pet"]) .l-pet,
-.mn:not([data-s="both"]) .l-both,
-.mn:not([data-s="idle"]) .l-idle,
-.mn:not([data-s="capsule"]) .l-capsule,
-.mn:not([data-s="mini-lyrics"]) .l-mini-lyrics,
-.mn:not([data-s="music"]) .l-music,
-.mn:not([data-s="lyrics"]) .l-lyrics,
-.mn:not([data-s="today"]) .l-today,
-.mn:not([data-s="weather"]) .l-weather,
-.mn:not([data-s="widgets"]) .l-widgets,
-.mn:not([data-s="pomo"]) .l-pomo,
-.mn:not([data-s="water"]) .l-water,
-.mn:not([data-s="shelf"]) .l-shelf,
-.mn:not([data-s="todo"]) .l-todo,
-.mn:not([data-s="prayer"]) .l-prayer,
-.mn:not([data-s="ai"]) .l-ai,
-.mn:not([data-s="settings"]) .l-settings,
-.mn:not([data-s="bt"]) .l-bt,
-.mn:not([data-s="charge"]) .l-charge,
+.mn:not([data-s="pet"]) .l-pet:not(.ly-leaving),
+.mn:not([data-s="both"]) .l-both:not(.ly-leaving),
+.mn:not([data-s="idle"]) .l-idle:not(.ly-leaving),
+.mn:not([data-s="capsule"]) .l-capsule:not(.ly-leaving),
+.mn:not([data-s="mini-lyrics"]) .l-mini-lyrics:not(.ly-leaving),
+.mn:not([data-s="music"]) .l-music:not(.ly-leaving),
+.mn:not([data-s="lyrics"]) .l-lyrics:not(.ly-leaving),
+.mn:not([data-s="today"]) .l-today:not(.ly-leaving),
+.mn:not([data-s="weather"]) .l-weather:not(.ly-leaving),
+.mn:not([data-s="widgets"]) .l-widgets:not(.ly-leaving),
+.mn:not([data-s="pomo"]) .l-pomo:not(.ly-leaving),
+.mn:not([data-s="water"]) .l-water:not(.ly-leaving),
+.mn:not([data-s="shelf"]) .l-shelf:not(.ly-leaving),
+.mn:not([data-s="todo"]) .l-todo:not(.ly-leaving),
+.mn:not([data-s="prayer"]) .l-prayer:not(.ly-leaving),
+.mn:not([data-s="ai"]) .l-ai:not(.ly-leaving),
+.mn:not([data-s="settings"]) .l-settings:not(.ly-leaving),
+.mn:not([data-s="bt"]) .l-bt:not(.ly-leaving),
+.mn:not([data-s="charge"]) .l-charge:not(.ly-leaving),
 .mn:not(:is([data-s="music"], [data-s="today"], [data-s="weather"], [data-s="widgets"], [data-s="pomo"], [data-s="water"], [data-s="shelf"], [data-s="todo"], [data-s="prayer"], [data-s="ai"])) :is(.l-hdr, .l-dots) {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+.mn .ly.ly-leaving {
+  visibility: visible !important;
+  pointer-events: none !important;
+  z-index: 1 !important;
+  transition: none !important;
 }
 
 .mn[data-s="pet"] .l-pet,
@@ -260,33 +263,13 @@ button:active {
   opacity: 1;
   visibility: visible;
   transform: translate3d(0, 0, 0);
-  transition: opacity 0.18s ease, transform 0.2s var(--spring), visibility 0s linear 0s;
   pointer-events: auto;
   z-index: 2;
-}
-
-@keyframes pageSlideFromRight {
-  from { transform: translate3d(14px, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes pageSlideFromLeft {
-  from { transform: translate3d(-14px, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-
-.ly.slide-next {
-  animation: pageSlideFromRight 0.2s var(--spring);
-}
-
-.ly.slide-prev {
-  animation: pageSlideFromLeft 0.2s var(--spring);
 }
 
 .mn:is([data-s="music"], [data-s="today"], [data-s="weather"], [data-s="widgets"], [data-s="pomo"], [data-s="water"], [data-s="shelf"], [data-s="todo"], [data-s="prayer"], [data-s="ai"]) :is(.l-hdr, .l-dots) {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.15s ease, visibility 0s linear 0s;
   pointer-events: none !important;
   z-index: 10;
 }
@@ -462,7 +445,7 @@ button:active {
 }
 
 .eyes.dancing {
-  animation: pet-dance 1.4s ease-in-out infinite alternate;
+  animation: pet-dance 1.4s steps(8, end) infinite alternate;
 }
 
 @keyframes pet-dance {
@@ -476,7 +459,7 @@ button:active {
   background: #ffffff;
   box-shadow: 0 0 6px 1px rgba(120, 190, 255, 0.7),
               0 0 14px 4px rgba(80, 140, 255, 0.35);
-  animation: blink 4.2s infinite;
+  animation: none;
   transition: height 0.2s, border-radius 0.2s, background 0.2s, box-shadow 0.2s;
 }
 
@@ -1036,7 +1019,7 @@ button:active {
 }
 
 .mini-pet.dancing {
-  animation: mini-pet-bob 1.4s ease-in-out infinite alternate;
+  animation: mini-pet-bob 1.4s steps(8, end) infinite alternate;
 }
 
 @keyframes mini-pet-bob {
@@ -1059,7 +1042,7 @@ button:active {
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 5px 1px rgba(120, 195, 255, 0.85);
-  animation: blink 3.8s infinite;
+  animation: none;
   transition: height 0.2s, border-radius 0.2s, background 0.2s;
 }
 
@@ -1412,7 +1395,16 @@ button:active {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 4px rgba(120, 190, 255, 0.9);
-  animation: blink 4s infinite;
+  animation: none;
+}
+
+@keyframes blink-once {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.08); }
+}
+
+.mn.is-blinking:not(.reduce-fx) :is(.eye, .mp-eye, .hp-eye) {
+  animation: blink-once 210ms ease-in-out 1;
 }
 
 .hp-heart {
@@ -1772,7 +1764,7 @@ button:active {
   display: grid;
   place-items: center;
   opacity: 0.6;
-  transition: opacity 0.2s, background 0.2s, color 0.2s;
+  transition: opacity var(--dur-hover, 150ms), background var(--dur-hover, 150ms), color var(--dur-hover, 150ms), transform var(--dur-hover, 150ms) var(--ease-open, ease);
   flex: none;
 }
 
@@ -1805,7 +1797,7 @@ button:active {
   border: 1px solid rgba(255, 255, 255, 0.14);
   display: grid;
   place-items: center;
-  transition: background 0.18s, transform 0.18s var(--spring), border-color 0.18s;
+  transition: background var(--dur-hover, 150ms), transform var(--dur-hover, 150ms) var(--ease-open, var(--spring)), border-color var(--dur-hover, 150ms);
   z-index: 25;
   cursor: pointer;
 }
@@ -1936,7 +1928,7 @@ button:active {
   border-radius: 8px;
   display: grid;
   place-items: center;
-  transition: transform 0.2s var(--spring), background 0.2s, box-shadow 0.2s;
+  transition: transform var(--dur-hover, 150ms) var(--ease-open, var(--spring)), background var(--dur-hover, 150ms), box-shadow var(--dur-hover, 150ms);
 }
 
 .icon-hit:hover {
@@ -2362,7 +2354,7 @@ svg.ctl {
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
-  transition: transform 0.18s var(--spring), filter 0.2s, background 0.2s, box-shadow 0.2s;
+  transition: transform var(--dur-hover, 150ms) var(--ease-open, var(--spring)), filter var(--dur-hover, 150ms), background var(--dur-hover, 150ms), box-shadow var(--dur-hover, 150ms);
 }
 
 .wbtn:hover {
@@ -2476,7 +2468,7 @@ svg.ctl {
   display: flex;
   align-items: center;
   white-space: nowrap;
-  transition: background 0.2s, opacity 0.2s;
+  transition: background var(--dur-hover, 150ms), opacity var(--dur-hover, 150ms);
 }
 
 .sh-action-btn:hover {
@@ -3112,12 +3104,9 @@ svg.ctl {
   display: none !important;
 }
 
-/* 2. Tốc độ chuyển cảnh nhanh */
-.mn.fast-anim {
-  transition-duration: 0.16s !important;
-}
+/* 2. Tốc độ chuyển cảnh nhanh (điều phối qua IslandMotionController) */
 .mn.fast-anim .ly {
-  transition-duration: 0.13s !important;
+  transition-duration: 0.01ms;
 }
 
 /* 3. Tắt linh vật khi không bật */
@@ -3184,7 +3173,7 @@ svg.ctl {
   flex: none;
   transform-origin: 50% 85%;
 }
-.hdr-live.dancing { animation: hdr-live-bob 1.4s ease-in-out infinite alternate; }
+.hdr-live.dancing { animation: hdr-live-bob 1.4s steps(8, end) infinite alternate; }
 @keyframes hdr-live-bob {
   from { transform: rotate(-2deg); }
   to { transform: rotate(2deg); }
@@ -3352,10 +3341,7 @@ svg.ctl {
 ============================================================ */
 .mn.has-album-glow {
   box-shadow: 0 4px 26px var(--album-glow, rgba(44, 100, 184, 0.45));
-  transition: width 0.3s var(--spring),
-              height 0.3s var(--spring),
-              border-radius 0.26s ease,
-              box-shadow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: box-shadow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .mn.has-album-glow .l-music .ambient,
@@ -4160,6 +4146,9 @@ body.is-resizing-ai {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.14),
     0 10px 28px rgba(0, 0, 0, 0.65) !important;
+}
+.mn.notch-floating:is([data-s="pet"], [data-s="both"], [data-s="idle"], [data-s="mini-lyrics"], [data-s="capsule"], [data-s="bt"], [data-s="charge"]) {
+  border-radius: 999px !important;
 }
 .mn.notch-floating::before,
 .mn.notch-floating::after {
@@ -6259,7 +6248,10 @@ body.is-resizing-ai {
   display: none !important;
   animation: none !important;
 }
-.mn.reduce-fx :is(.island-crown, .cat-ear, .bun-ear, .fox-ear, .drg-wing, .axo-gill, .mp-ear, .mp-wing, .mp-axo, .pet-emote, .mp-badge, .bars i, .eyes.dancing, .mini-pet.dancing, .hdr-live.dancing, .eye, .mp-eye) {
+.mn.reduce-fx :is(.island-crown, .cat-ear, .bun-ear, .fox-ear, .drg-wing, .shb-ear, .axo-gill, .uni-horn, .mp-ear, .mp-wing, .mp-axo, .pet-emote, .mp-badge, .bars i, .eyes.dancing, .mini-pet.dancing, .hdr-live.dancing, .eye, .mp-eye, .hp-eye) {
+  animation: none !important;
+}
+.mn.is-idle-rest :is(.island-crown, .cat-ear, .bun-ear, .fox-ear, .drg-wing, .shb-ear, .axo-gill, .uni-horn, .pet-emote, .mp-ear, .mp-wing, .mp-axo, .mp-badge) {
   animation: none !important;
 }
 .mn.reduce-fx.glass-on:not([data-s="pet"]):not([data-s="both"]):not([data-s="idle"]):not([data-s="mini-lyrics"]):not([data-s="capsule"]) {
@@ -6494,9 +6486,9 @@ body.is-resizing-ai {
 .mn[data-s="pet"].has-live-act,
 .mn.minimal[data-s="pet"].has-live-act {
   --w: 214px !important;
-  --h: 32px !important;
-  --r: 15px !important;
-  --e: 11px !important;
+  --h: 34px !important;
+  --r: 18px !important;
+  --e: 12px !important;
 }
 .mn[data-s="pet"].has-live-act .eyes,
 .mn[data-s="pet"].has-live-act .pet-deco {
@@ -6626,7 +6618,7 @@ body.is-resizing-ai {
   height: 6px;
   border-radius: 50%;
   display: inline-block;
-  animation: priv-pulse 1.6s ease-in-out infinite;
+  animation: priv-pulse 1.6s steps(8, end) infinite;
 }
 .privacy-dot.cam {
   background: #30d158;
@@ -6793,7 +6785,7 @@ body.is-resizing-ai {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  transition: background 0.16s, border-color 0.16s, transform 0.12s;
+  transition: background var(--dur-hover, 150ms), border-color var(--dur-hover, 150ms), transform var(--dur-hover, 150ms);
 }
 .sh-qbtn:hover {
   background: rgba(255, 255, 255, 0.22);
@@ -6902,6 +6894,14 @@ body.is-resizing-ai {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sh-qr-warn {
+  font-size: 8.5px;
+  line-height: 1.2;
+  color: #fbbf24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sh-qr-prog-wrap {
   display: flex;
   flex-direction: column;
@@ -6984,7 +6984,7 @@ body.is-resizing-ai {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 11px;
+  padding: 0 13px;
   user-select: none;
   background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0) 68%), #000000;
 }
@@ -7043,7 +7043,7 @@ body.is-resizing-ai {
   background: #30d158;
   box-shadow: 0 0 6px rgba(48, 209, 88, 0.85);
   flex: none;
-  animation: priv-pulse 1.5s ease-in-out infinite;
+  animation: priv-pulse 1.5s steps(8, end) infinite;
 }
 .cap-bars {
   height: 11px;
@@ -7219,17 +7219,42 @@ body.is-resizing-ai {
   pointer-events: none;
 }
 
-/* Lucian UX/UI Prompt #459 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#459 */
-@keyframes u459-pop {
-  0% { transform: translateZ(0) scale(0.975, 0.96); }
-  55% { transform: translateZ(0) scale(1.014, 1.018); }
-  100% { transform: translateZ(0) scale(1, 1); }
+/* Compositor-only morphing & fullscreen/hidden CPU suspension */
+.mn.is-morphing,
+.mn.has-album-glow.is-morphing {
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    0 10px 26px rgba(0, 0, 0, 0.48) !important;
+  transition: none !important;
 }
-.mn.u459-pop:not(.reduce-fx):not(.fast-anim) {
-  animation: u459-pop 0.44s cubic-bezier(0.3, 1.4, 0.5, 1);
+.mn.notch-floating.is-morphing {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 10px 26px rgba(0, 0, 0, 0.56) !important;
+  transition: none !important;
 }
-.mn.reduce-fx.u459-pop {
-  animation: none !important;
+.mn.is-morphing::before,
+.mn.is-morphing::after {
+  transition: none !important;
+}
+.mn.is-morphing .ly,
+.mn.is-morphing :is(.l-hdr, .l-dots) {
+  transition: none !important;
+}
+.mn.glass-on.is-morphing:not([data-s="pet"]):not([data-s="both"]):not([data-s="idle"]):not([data-s="mini-lyrics"]):not([data-s="capsule"]) {
+  background: var(--theme-glass-bg, rgba(10, 12, 18, var(--glass-alpha, 0.86))) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.mn.is-morphing .island-widget-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.mn.is-hidden-fs,
+.mn.is-hidden-fs *,
+.mn.is-hidden-fs::before,
+.mn.is-hidden-fs::after {
+  animation-play-state: paused !important;
 }
 
 /* Lucian UX/UI Prompt #474 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#474 */
@@ -7309,12 +7334,108 @@ body.is-resizing-ai {
   .l-music::after {
     transition-duration: 0.01ms !important;
   }
-  .mn.u459-pop {
-    animation: none !important;
-  }
   #layerMedia .art,
   .l-music .art,
   .l-lyrics .art {
     transform: none !important;
   }
+  .eyes.dancing,
+  .mini-pet-eyes.dancing,
+  .hdr-pet-eyes.live-bob,
+  .island-crown,
+  .cat-ear.left,
+  .cat-ear.right,
+  .bun-ear.left,
+  .bun-ear.right,
+  .fox-ear.left,
+  .fox-ear.right,
+  .drg-wing.left,
+  .drg-wing.right,
+  .shb-ear.left,
+  .shb-ear.right,
+  .mp-ear.left,
+  .mp-ear.right,
+  .mp-wing.left,
+  .mp-wing.right,
+  .mp-axo.left,
+  .mp-axo.right,
+  .mn:is([data-mood="love"], [data-mood="starry"], [data-mood="happy"]) :is(.cat-ear.left, .fox-ear.left, .shb-ear.left, .bun-ear.left, .uni-ear.left, .mp-ear.left, .mp-fox.left, .mp-shb.left, .mp-bun.left, .cat-ear.right, .fox-ear.right, .shb-ear.right, .bun-ear.right, .uni-ear.right, .mp-ear.right, .mp-fox.right, .mp-shb.right, .mp-bun.right, .drg-wing.left, .axo-gill.left, .mp-wing.left, .mp-axo.left, .drg-wing.right, .axo-gill.right, .mp-wing.right, .mp-axo.right),
+  .smart-scroll-host.is-scrolling .smart-scroll-inner,
+  .ai-think-box .u453-ic,
+  .ai-think-box .u453-a,
+  .priv-dot,
+  .wth-sun,
+  .wth-rain,
+  .wth-lightning,
+  .wth-star,
+  .wth-aurora,
+  .wth-snow,
+  .mn *,
+  .mn *::before,
+  .mn *::after {
+    animation: none !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
+
+/* T049: clean edge, restrained morph shadow, readable primary actions. */
+#mn::before, #mn::after { display: none !important; }
+/* T053: Smooth SVG concave ears & luminous rim (docked), zero dark ear boxes */
+.mn:not(.notch-floating) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.mn-shell-svg {
+  position: absolute;
+  top: 0;
+  left: calc(var(--e) * -1);
+  width: calc(100% + var(--e) * 2);
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
+}
+.mn-shell-rim {
+  transition: opacity 150ms ease;
+}
+.mn.is-morphing .mn-shell-rim {
+  opacity: 0.2;
+}
+.mn.reduce-fx .mn-shell-rim {
+  transition: none !important;
+}
+.mn.notch-floating {
+  background: #000000;
+  box-shadow: inset 0 0 0 1px rgba(196, 181, 253, 0.32), 0 10px 28px rgba(0, 0, 0, 0.48) !important;
+}
+.mn.notch-floating .mn-shell-svg {
+  display: none !important;
+}
+.mn .ly {
+  z-index: 2;
+}
+.mn.is-morphing, .mn.has-album-glow.is-morphing, .mn.notch-floating.is-morphing {
+  box-shadow: none !important;
+}
+.mn:not(.is-morphing) { transition: background-color 180ms ease !important; }
+.hdr-right-bar { left: 88px; right: 14px; gap: 5px; }
+.hdr-right-bar .hdr-pet { margin-right: auto; }
+.hdr-btn { opacity: .92; width: 23px; height: 23px; border-radius: 8px; background: rgba(20,28,43,.22); }
+.hdr-btn svg { width: 13px; height: 13px; }
+.hdr-btn:focus-visible, .mn button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.hdr-music-launch { width: auto; min-width: 59px; padding: 0 6px; display: flex; gap: 4px; color: #c4b5fd; background: rgba(124,58,237,.24); font-size: 10px; font-weight: 650; }
+#btnHdrQuickSearch { color: #7dd3fc; }
+#btnHdrQuickPanel { color: #5eead4; }
+#btnHdrNotifBell { color: #fde68a; }
+#btnOpenSettings { color: #cbd5e1; }
+#btnPinNotch { color: #f9a8d4; }
+#btnCollapseNotch { color: #e2e8f0; }
+.hdr-datetime { font-size: 10px; gap: 3px; }
+.hdr-weather-pill { font-size: 9px; }
+.hdr-ring-item, .hdr-bars-item { display: none !important; }
+
+.hdr-datetime .js-date { display: none; }
+.mn:not([data-s="music"]):not([data-s="lyrics"]) .hdr-right-bar { left: 134px; }
+.mn:not([data-s="music"]):not([data-s="lyrics"]) .hdr-weather-pill { display: none; }
+.mn .ttl { max-width: 110px; font-size: 12px; }
