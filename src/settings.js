@@ -1,5 +1,5 @@
 // ============================================================
-// CỬA SỔ CÀI ĐẶT ISLAND v1.3.0 (GỌN RÀNG · TRỰC QUAN)
+// CỬA SỔ CÀI ĐẶT ISLAND v1.3.1 (GỌN RÀNG · TRỰC QUAN)
 // ============================================================
 const T = window.__TAURI__ || {};
 const invoke = T.core?.invoke || (async () => null);
@@ -159,6 +159,18 @@ const DEFAULTS = {
   deckShowDownloads: true,
   deckShowTrash: true,
   hideTaskbar: false,
+  taskbarGlassEnabled: false,
+  taskbarGlassMode: "dark_glass",
+  taskbarGlassColor: "#0b101a",
+  taskbarGlassAlpha: 155,
+  taskbarGlassColorSource: "theme",
+  taskbarGlassApplyAll: true,
+  taskbarGlassMonitors: [],
+  taskbarGlassSmartMax: false,
+  taskbarGlassMaxAlpha: 168,
+  taskbarGlassPauseFs: true,
+  taskbarGlassPerfMode: false,
+  taskbarGlassHideBorder: false,
   enableRail: false,
   railBehavior: "overlay",
   railShowAppMenu: true,
@@ -208,17 +220,17 @@ const PAGES = [
   { id: "appearance", label: "Giao diện & Viên thuốc", sub: "Sáng/Tối, màu nhấn, Capsule Idle, Kính mờ & màn hình", icon: "appearance", color: "#5e5ce6" },
   { id: "deck", label: "Thanh ứng dụng Deck", sub: "Dock phóng đại đáy màn hình, Downloads, Thùng rác & Taskbar", icon: "deck", color: "#0a84ff" },
   { id: "rail", label: "Thanh menu trên Rail", sub: "Menu ứng dụng đang mở, Wi-Fi, Pin & tự ẩn thông minh", icon: "rail", color: "#14b8a6" },
-  { id: "desktop", label: "Desktop Widgets & Scene", sub: "Tiện ích nổi trên màn hình nền & không gian cửa sổ Scene", icon: "desktop", color: "#f97316" },
+  { id: "desktop", label: "Desktop & Hình nền", sub: "Tiện ích nổi trên màn hình nền & không gian cửa sổ Scene", icon: "desktop", color: "#f97316" },
   { id: "shortcuts", label: "Phím tắt & Góc nóng", sub: "Phím tắt toàn cục, phím tắt nhanh, OSD âm lượng & 4 góc nóng", icon: "shortcuts", color: "#6366f1" },
   { id: "pet", label: "Thú cưng & Biểu cảm", sub: "Xem trước trực tiếp, 13 linh vật, mắt phát sáng & 16 biểu cảm", icon: "pet", color: "#ec4899" },
   { id: "weather", label: "Thời tiết & GPS", sub: "Định vị GPS tự động theo địa chỉ máy, dự báo & 13 chủ đề bầu trời", icon: "weather", color: "#0ea5e9" },
-  { id: "ai", label: "Trợ lý AI Copilot", sub: "Đổi mô hình AI, mức độ tư duy & chỉ dẫn phản hồi", icon: "ai", color: "#a855f7" },
+  { id: "ai", label: "Trợ lý Island", sub: "Đổi mô hình AI, mức độ tư duy & chỉ dẫn phản hồi", icon: "ai", color: "#a855f7" },
   { id: "productivity", label: "Lịch, Việc & Sức khỏe", sub: "Lịch họp Windows, Việc cần làm, Pomodoro & nhắc uống nước", icon: "todo", color: "#30d158" },
   { id: "utilities", label: "Nhạc, Tiện ích & HUD", sub: "Lời karaoke, Widgets đôi, Khay tệp/Clipboard, Thông báo & HUD", icon: "widgets", color: "#32ade6" }
 ];
 
 const BOTTOM_PAGES = [
-  { id: "about", label: "Giới thiệu", sub: "Thông tin phiên bản Island 1.3.0, kiến trúc hệ thống & cập nhật", icon: "about", color: "#636366" }
+  { id: "about", label: "Giới thiệu", sub: "Thông tin phiên bản Island 1.3.1, kiến trúc hệ thống & cập nhật", icon: "about", color: "#636366" }
 ];
 
 // ------------------------------------------------------------
@@ -603,16 +615,26 @@ const prefColorMedia = window.matchMedia ? window.matchMedia("(prefers-color-sch
 prefColorMedia?.addEventListener?.("change", () => applySettingsWindowTheme());
 
 function applySettingsWindowTheme() {
+  try {
+    localStorage.setItem('island-ui-appearance', JSON.stringify({colorMode:S.colorMode || 'dark', accentColor:S.accentColor || 'auto', reduceEffects:!!S.reduceEffects}));
+  } catch (_) {}
   const mode = S.colorMode === "auto"
     ? (prefColorMedia?.matches ? "dark" : "light")
     : (S.colorMode || "dark");
   document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.accent = S.accentColor || "auto";
+  document.documentElement.classList.toggle("reduce-fx", !!S.reduceEffects);
 }
 
 function commit(key) {
   applySettingsWindowTheme();
   emit("island-settings", { settings: S, changed: key || "" }).catch(() => {});
+  if (key === "enableWidgets") {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    writeSettingsToDisk();
+    return;
+  }
   hasPendingSave = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -1642,7 +1664,7 @@ const RENDER = {
           ["balanced", "Cân bằng"],
           ["eco", "Tiết kiệm pin"]
         ]),
-        toggleRow("reduceEffects", "Giảm hiệu ứng hạt & mờ nền", "Tắt hạt bay và làm mờ GPU để tiết kiệm tài nguyên tối đa"),
+        toggleRow("reduceEffects", "Giảm hiệu ứng hạt & mờ nền", "Giảm tải GPU bằng cách tắt hạt bay và kính mờ; vẫn giữ animation đóng/mở Island"),
         toggleRow("autoTrimMemory", "Tự động dọn RAM khi rảnh", "Thu hồi bộ nhớ WebView2 khi tai thỏ thu gọn", {
           after: (v) => invoke("set_auto_trim_memory", { enable: v }).catch(() => {})
         }),
@@ -1931,7 +1953,480 @@ const RENDER = {
     });
     recRow.appendChild(btnRec);
 
+    let lastGlassStatus = null;
+    let glassMonitors = [];
+    let statusRefreshTimer = null;
+
+    const glassWarnNote = el("div", "caution-note");
+    glassWarnNote.hidden = true;
+
+    const glassEnableRow = el("div", "row");
+    const glassEnableText = rowText(
+      "Bật Kính Taskbar",
+      "Làm trong suốt hoặc kính mờ trực tiếp cho thanh Taskbar Windows gốc (tắt mặc định)"
+    );
+    const glassEnableSw = el("button", "sw" + (S.taskbarGlassEnabled ? " on" : ""));
+    glassEnableSw.type = "button";
+    glassEnableSw.title = S.taskbarGlassEnabled ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật";
+    attachSwitchPress(glassEnableSw);
+    glassEnableRow.append(glassEnableText, glassEnableSw);
+
+    const previewWrap = el("div", "row col");
+    const statusHeader = el("div", "tbg-status-row");
+    const statusBadge = el("span", "tbg-status-badge", "Chưa áp dụng");
+    statusBadge.dataset.state = "disabled";
+    const statusDetail = el("span", "tbg-status-detail", "Đang dùng giao diện Taskbar Windows mặc định.");
+    statusHeader.append(statusBadge, statusDetail);
+
+    const previewBox = el("div", "tbg-preview");
+    const previewWall = el("div", "tbg-preview-wall");
+    const previewBar = el("div", "tbg-preview-bar");
+    previewBar.innerHTML =
+      '<div class="tbg-pv-left"><span class="tbg-pv-dot"></span><span class="tbg-pv-pill"></span><span class="tbg-pv-pill"></span><span class="tbg-pv-pill"></span></div>' +
+      '<div class="tbg-pv-right"><span class="tbg-pv-sys"></span><span class="tbg-pv-clk">12:00</span></div>';
+    previewBox.append(previewWall, previewBar);
+    previewWrap.append(statusHeader, previewBox);
+
+    const monRow = el("div", "row col");
+    monRow.appendChild(rowText("Màn hình áp dụng Kính Taskbar", "Chọn tất cả màn hình hoặc chỉ định từng màn hình kết nối"));
+    const monChipsBox = el("div", "desktop-monitor-picker");
+    monRow.appendChild(monChipsBox);
+
+    const GLASS_MODES = [
+      ["default", "Mặc định"],
+      ["tinted", "Trong suốt có màu"],
+      ["blur", "Kính mờ"],
+      ["dark_glass", "Kính tối"]
+    ];
+    const modeRow = el("div", "row col");
+    modeRow.appendChild(rowText("Kiểu kính Taskbar", "Hiệu ứng mờ yêu cầu bật Hiệu ứng trong suốt trên Windows và tắt chế độ Hiệu năng"));
+    const modeSeg = el("div", "seg full tbg-mode-seg");
+    const modeButtons = new Map();
+    GLASS_MODES.forEach(([val, lbl]) => {
+      const b = el("button", (S.taskbarGlassMode || "dark_glass") === val ? "on" : "", lbl);
+      b.type = "button";
+      b.dataset.modeVal = val;
+      b.addEventListener("click", () => {
+        if (b.disabled) return;
+        set("taskbarGlassMode", val);
+        if ((val === "blur" || val === "dark_glass") && S.taskbarGlassPerfMode) {
+          set("taskbarGlassPerfMode", false);
+          perfModeRow?.querySelector(".sw")?.classList.remove("on");
+          toast("Đã tự tắt Ưu tiên hiệu năng để bật Kính mờ Glassmorphism.");
+        }
+        modeButtons.forEach((btn, k) => btn.classList.toggle("on", k === val));
+        updatePreviewVisual();
+        scheduleGlassStatusRefresh();
+      });
+      modeButtons.set(val, b);
+      modeSeg.appendChild(b);
+    });
+    modeRow.appendChild(modeSeg);
+
+    const alphaRow = el("div", "row");
+    alphaRow.appendChild(rowText("Độ đục nền Taskbar", "Điều chỉnh độ đậm màu phủ từ trong suốt hoàn toàn đến đục (0–100%)"));
+    const alphaWrap = el("div", "slider-ctrl");
+    const alphaInp = el("input", "glass-slider");
+    alphaInp.type = "range";
+    alphaInp.min = "0";
+    alphaInp.max = "255";
+    alphaInp.step = "1";
+    const initAlpha = Math.max(0, Math.min(255, Math.round(Number(S.taskbarGlassAlpha ?? 155))));
+    alphaInp.value = String(initAlpha);
+    const alphaValEl = el("span", "slider-val", `${Math.round((initAlpha / 255) * 100)}%`);
+    const syncAlphaSliderVar = (v) => {
+      alphaInp.style.setProperty("--val", `${((v / 255) * 100).toFixed(1)}%`);
+    };
+    syncAlphaSliderVar(initAlpha);
+    alphaInp.addEventListener("input", () => {
+      const num = Math.max(0, Math.min(255, Math.round(Number(alphaInp.value) || 0)));
+      alphaValEl.textContent = `${Math.round((num / 255) * 100)}%`;
+      syncAlphaSliderVar(num);
+      set("taskbarGlassAlpha", num);
+      updatePreviewVisual();
+    });
+    alphaWrap.append(alphaInp, alphaValEl);
+    alphaRow.appendChild(alphaWrap);
+
+    const manualColorRow = el("div", "row col");
+    manualColorRow.appendChild(rowText("Màu Taskbar tự chọn", "Chọn màu RGB tùy chỉnh hoặc chọn nhanh từ bảng màu gợi ý"));
+    const manualPickerBar = el("div", "tbg-color-bar");
+    const colorInput = document.createElement("input");
+    colorInput.type = "color";
+    colorInput.className = "tbg-color-input";
+    colorInput.setAttribute("aria-label", "Chọn màu Kính Taskbar");
+    const curManualHex = /^#[0-9a-fA-F]{6}$/.test(String(S.taskbarGlassColor || "")) ? String(S.taskbarGlassColor).toLowerCase() : "#0b101a";
+    colorInput.value = curManualHex;
+    const colorHexLbl = el("span", "tbg-color-hex", curManualHex.toUpperCase());
+    const presetSwatchHexes = ["#0b101a", "#141b2d", "#0a84ff", "#6366f1", "#10b981", "#ec4899", "#f59e0b", "#f4f6fb"];
+    const swatchRow = el("div", "tbg-swatches");
+    const swatchBtns = [];
+    const syncSwatchActive = (hex) => {
+      swatchBtns.forEach((sb) => sb.classList.toggle("active", sb.dataset.hex === hex));
+    };
+    colorInput.addEventListener("input", () => {
+      const hx = String(colorInput.value || "#0b101a").toLowerCase();
+      colorHexLbl.textContent = hx.toUpperCase();
+      syncSwatchActive(hx);
+      set("taskbarGlassColor", hx);
+      updatePreviewVisual();
+    });
+    presetSwatchHexes.forEach((hx) => {
+      const sb = el("button", "tbg-swatch" + (curManualHex === hx ? " active" : ""));
+      sb.type = "button";
+      sb.dataset.hex = hx;
+      sb.title = hx.toUpperCase();
+      sb.style.background = hx;
+      sb.addEventListener("click", () => {
+        colorInput.value = hx;
+        colorHexLbl.textContent = hx.toUpperCase();
+        syncSwatchActive(hx);
+        set("taskbarGlassColor", hx);
+        updatePreviewVisual();
+      });
+      swatchBtns.push(sb);
+      swatchRow.appendChild(sb);
+    });
+    manualPickerBar.append(colorInput, colorHexLbl, swatchRow);
+    manualColorRow.appendChild(manualPickerBar);
+    manualColorRow.hidden = (S.taskbarGlassColorSource || "theme") !== "manual";
+
+    const colorSourceRow = segBlockRow(
+      "taskbarGlassColorSource",
+      "Nguồn màu Taskbar",
+      "Tự đồng bộ màu nền theo chủ đề sáng/tối & màu nhấn Island hoặc tự chọn màu riêng",
+      [
+        ["theme", "Theo chủ đề Island"],
+        ["manual", "Tự chọn màu"]
+      ],
+      (val) => {
+        manualColorRow.hidden = val !== "manual";
+        updatePreviewVisual();
+        scheduleGlassStatusRefresh();
+      }
+    );
+
+    const smartMaxRow = toggleRow("taskbarGlassSmartMax", "Tăng độ đục khi cửa sổ phóng to", "Tự động tăng độ đục Taskbar khi có cửa sổ maximized để dễ đọc chữ", {
+      after: () => scheduleGlassStatusRefresh()
+    });
+    const pauseFsRow = toggleRow("taskbarGlassPauseFs", "Tạm dừng khi toàn màn hình / ẩn taskbar", "Nhả hiệu ứng tức thì khi chơi game hoặc xem phim toàn màn hình", {
+      after: () => scheduleGlassStatusRefresh()
+    });
+    const perfModeRow = toggleRow("taskbarGlassPerfMode", "Ưu tiên hiệu năng (dùng màu trong nhẹ thay kính mờ)", "Giảm tải GPU DWM bằng lớp phủ trong suốt nhẹ thay vì blur", {
+      after: () => {
+        updatePreviewVisual();
+        scheduleGlassStatusRefresh();
+      }
+    });
+    const hideBorderRow = toggleRow("taskbarGlassHideBorder", "Ẩn đường viền trên Taskbar", "Loại bỏ viền mỏng phía trên thanh Taskbar Windows", {
+      after: () => {
+        updatePreviewVisual();
+        scheduleGlassStatusRefresh();
+      }
+    });
+
+    const restoreGlassRow = el("div", "row");
+    restoreGlassRow.appendChild(rowText("Khôi phục Taskbar Windows", "Tắt hiệu ứng Kính Taskbar và trả thanh Taskbar Windows về nguyên bản"));
+    const btnRestoreGlass = el("button", "btn", `${uxSvg("shield", 13)}<span>Khôi phục Taskbar Windows</span>`);
+    btnRestoreGlass.type = "button";
+    btnRestoreGlass.addEventListener("click", async () => {
+      const st = await invoke("restore_taskbar_glass").catch(() => null);
+      S.taskbarGlassEnabled = false;
+      commit("taskbarGlassEnabled");
+      glassEnableSw.classList.remove("on");
+      glassEnableSw.title = "Đang tắt — bấm để bật";
+      applyGlassStatus(st || { state: "disabled", reason: "disabled", supportedModes: ["default", "tinted", "blur", "dark_glass"], system: {} });
+      updatePreviewVisual();
+      toast("Đã khôi phục Taskbar Windows!");
+    });
+    restoreGlassRow.appendChild(btnRestoreGlass);
+
+    function previewThemeRgb() {
+      const light = document.documentElement.dataset.themeMode === "light";
+      const accMap = {
+        blue: [10, 132, 255], indigo: [99, 102, 241], purple: [168, 85, 247], pink: [236, 72, 153],
+        red: [239, 68, 68], orange: [249, 115, 22], amber: [245, 158, 11], green: [16, 185, 129],
+        teal: [20, 184, 166], cyan: [6, 182, 212], slate: [100, 116, 139]
+      };
+      const base = light ? [244, 246, 251] : [11, 16, 26];
+      const acc = accMap[S.accentColor] || [56, 189, 248];
+      const mix = light ? 0.14 : 0.18;
+      return [
+        Math.round(base[0] * (1 - mix) + acc[0] * mix),
+        Math.round(base[1] * (1 - mix) + acc[1] * mix),
+        Math.round(base[2] * (1 - mix) + acc[2] * mix)
+      ];
+    }
+
+    function hexToRgb(hex) {
+      const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ""));
+      return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [11, 16, 26];
+    }
+
+    function updatePreviewVisual() {
+      const enabled = !!S.taskbarGlassEnabled && !S.hideTaskbar;
+      const mode = S.taskbarGlassMode || "dark_glass";
+      const rgb = (S.taskbarGlassColorSource || "theme") === "manual"
+        ? hexToRgb(S.taskbarGlassColor || "#0b101a")
+        : previewThemeRgb();
+      const rawA = Math.max(0, Math.min(255, Number(S.taskbarGlassAlpha ?? 155))) / 255;
+      let bgCss = "rgba(18, 22, 32, 0.72)";
+      let blurCss = "blur(0px)";
+      if (enabled) {
+        if (mode === "default") {
+          bgCss = "rgba(24, 28, 38, 0.85)";
+        } else if (mode === "tinted" || S.taskbarGlassPerfMode) {
+          bgCss = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${rawA.toFixed(2)})`;
+        } else if (mode === "blur") {
+          bgCss = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.max(0.22, rawA * 0.72).toFixed(2)})`;
+          blurCss = "blur(10px)";
+        } else {
+          bgCss = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.max(0.45, rawA * 0.9).toFixed(2)})`;
+          blurCss = "blur(14px)";
+        }
+      }
+      previewBar.style.setProperty("--tbg-bar-bg", bgCss);
+      previewBar.style.setProperty("--tbg-bar-blur", blurCss);
+      previewBar.classList.toggle("no-border", !!S.taskbarGlassHideBorder && enabled);
+      previewBar.classList.toggle("is-disabled", !enabled);
+    }
+
+    function renderGlassMonitors() {
+      monChipsBox.innerHTML = "";
+      const allOn = S.taskbarGlassApplyAll !== false;
+      const allBtn = el("button", allOn ? "btn primary" : "btn", `<span>Tất cả màn hình${glassMonitors.length ? ` (${glassMonitors.length})` : ""}</span>`);
+      allBtn.type = "button";
+      allBtn.setAttribute("aria-pressed", String(allOn));
+      allBtn.addEventListener("click", () => {
+        set("taskbarGlassApplyAll", true);
+        renderGlassMonitors();
+        scheduleGlassStatusRefresh();
+      });
+      monChipsBox.appendChild(allBtn);
+
+      const selectedSet = new Set(Array.isArray(S.taskbarGlassMonitors) ? S.taskbarGlassMonitors : []);
+      glassMonitors.forEach((m, i) => {
+        const mid = (typeof m.id === "string" && m.id.trim()) ? m.id.trim() : `IDX:${i}`;
+        const isSelected = !allOn && selectedSet.has(mid);
+        const idx = Number.isInteger(m.index) ? m.index : i;
+        const dims = (m.width && m.height) ? ` ${m.width}x${m.height}` : "";
+        const tag = m.primary ? " · Chính" : "";
+        const chip = el("button", isSelected ? "btn primary" : "btn", `<span>Màn ${idx + 1}${tag}${dims}</span>`);
+        chip.type = "button";
+        chip.title = mid;
+        chip.setAttribute("aria-pressed", String(isSelected));
+        chip.addEventListener("click", () => {
+          let next = new Set(Array.isArray(S.taskbarGlassMonitors) ? S.taskbarGlassMonitors : []);
+          if (S.taskbarGlassApplyAll !== false) {
+            next = new Set([mid]);
+            S.taskbarGlassApplyAll = false;
+            S.taskbarGlassMonitors = Array.from(next);
+            commit("taskbarGlassApplyAll");
+          } else {
+            if (next.has(mid)) next.delete(mid);
+            else next.add(mid);
+            if (next.size === 0) {
+              S.taskbarGlassApplyAll = true;
+              S.taskbarGlassMonitors = [];
+              commit("taskbarGlassApplyAll");
+            } else {
+              S.taskbarGlassMonitors = Array.from(next);
+              commit("taskbarGlassMonitors");
+            }
+          }
+          renderGlassMonitors();
+          scheduleGlassStatusRefresh();
+        });
+        monChipsBox.appendChild(chip);
+      });
+    }
+
+    function formatGlassStatus(st) {
+      const state = String(st?.state || "disabled");
+      const reason = String(st?.reason || "");
+      const sys = st?.system || {};
+      if (S.hideTaskbar) {
+        return {
+          badge: "Tạm dừng",
+          tone: "paused",
+          detail: "Đang bật Ẩn Taskbar Windows — tắt ẩn Taskbar trước khi dùng Kính Taskbar.",
+          warn: "Đang bật Ẩn Taskbar Windows gốc: Kính Taskbar được khóa tạm để tránh xung đột.",
+          hardBlocked: true
+        };
+      }
+      if (state === "conflict" || sys.conflict) {
+        const cname = sys.conflictName || "Ứng dụng tùy biến Taskbar khác";
+        return {
+          badge: `Xung đột: ${cname}`,
+          tone: "conflict",
+          detail: `Xung đột: Đang nhường quyền cho ${cname} để tránh nháy thanh Taskbar.`,
+          warn: `Phát hiện ${cname} đang chạy. Hãy tắt ứng dụng đó trước khi bật Kính Taskbar.`,
+          hardBlocked: true
+        };
+      }
+      if (state === "unsupported" || state === "error") {
+        const rs = st?.error || reason || "Môi trường chưa sẵn sàng";
+        return {
+          badge: "Không hỗ trợ",
+          tone: "unsupported",
+          detail: `Chưa áp dụng / Không hỗ trợ: ${rs}`,
+          warn: `Chưa áp dụng / Không hỗ trợ: ${rs}`,
+          hardBlocked: state === "unsupported"
+        };
+      }
+      if (state === "degraded") {
+        let detail = "Suy giảm: Đang dùng màu trong nhẹ thay cho kính mờ.";
+        if (reason === "transparency_disabled" || sys.transparencyEnabled === false) {
+          detail = "Suy giảm: Windows đang tắt hiệu ứng trong suốt (Personalization > Transparency effects).";
+        } else if (reason === "power_saver" || sys.powerSaver) {
+          detail = "Suy giảm: Windows đang bật Tiết kiệm pin (tạm hạ xuống màu trong nhẹ).";
+        } else if (reason === "performance_mode") {
+          detail = "Đang bật Ưu tiên hiệu năng (tắt kính mờ) — tắt mục này hoặc chọn Kính mờ / Kính tối để bật lại Glassmorphism.";
+        }
+        return { badge: "Suy giảm", tone: "degraded", detail, warn: "", hardBlocked: false };
+      }
+      if (state === "paused") {
+        let detail = "Tạm dừng.";
+        if (reason === "fullscreen") detail = "Tạm dừng: Đang có ứng dụng toàn màn hình.";
+        else if (reason === "hide_taskbar") detail = "Tạm dừng: Đang bật Ẩn Taskbar Windows.";
+        else if (reason === "no_monitors_selected") detail = "Tạm dừng: Chưa chọn màn hình nào.";
+        else if (reason === "explorer_restart_guard") detail = "Tạm dừng: Tạm ngưng an toàn do Explorer vừa khởi động lại liên tiếp.";
+        return { badge: "Tạm dừng", tone: "paused", detail, warn: "", hardBlocked: false };
+      }
+      if (state === "active") {
+        const modeMap = { default: "Mặc định", tinted: "Trong suốt có màu", blur: "Kính mờ", dark_glass: "Kính tối" };
+        const effLabel = modeMap[st?.effectiveMode] || st?.effectiveMode || "Kính tối";
+        return {
+          badge: "Đang áp dụng",
+          tone: "active",
+          detail: `Đang áp dụng: ${effLabel} (${st?.backend === "xaml_tap" ? "Windows 11 XAML" : "Win32 Blur"}).`,
+          warn: "",
+          hardBlocked: false
+        };
+      }
+      return {
+        badge: "Chưa áp dụng",
+        tone: "disabled",
+        detail: "Chưa áp dụng: Đang giữ thanh Taskbar Windows mặc định.",
+        warn: "",
+        hardBlocked: false
+      };
+    }
+
+    function applyGlassStatus(st) {
+      lastGlassStatus = st;
+      const info = formatGlassStatus(st);
+      statusBadge.textContent = info.badge;
+      statusBadge.dataset.state = info.tone;
+      statusDetail.textContent = info.detail;
+
+      if (info.warn) {
+        glassWarnNote.innerHTML = `${uxSvg("alert", 14)} <span></span>`;
+        const spanEl = glassWarnNote.querySelector("span");
+        if (spanEl) spanEl.textContent = info.warn;
+        glassWarnNote.hidden = false;
+      } else {
+        glassWarnNote.hidden = true;
+      }
+
+      const blockEnable = !!S.hideTaskbar || (info.hardBlocked && !S.taskbarGlassEnabled);
+      glassEnableSw.disabled = blockEnable;
+      glassEnableRow.classList.toggle("disabled", blockEnable);
+      glassEnableSw.classList.toggle("on", !!S.taskbarGlassEnabled);
+      glassEnableSw.title = S.taskbarGlassEnabled ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật";
+
+      const supportedSet = Array.isArray(st?.supportedModes)
+        ? new Set(st.supportedModes)
+        : new Set(["default", "tinted", "blur", "dark_glass"]);
+      const sys = st?.system && typeof st.system === "object" ? st.system : null;
+      const sysBlocksBlur =
+        sys?.transparencyEnabled === false ||
+        sys?.powerSaver === true ||
+        (!sys && !supportedSet.has("blur") && !supportedSet.has("dark_glass"));
+      modeButtons.forEach((btn, modeKey) => {
+        const isBlurMode = modeKey === "blur" || modeKey === "dark_glass";
+        const ok = isBlurMode ? !sysBlocksBlur : supportedSet.has(modeKey);
+        btn.disabled = !ok;
+        btn.classList.toggle("is-unsupported", !ok);
+        btn.title = ok ? "" : "Không khả dụng khi Windows tắt Hiệu ứng trong suốt hoặc đang bật Tiết kiệm pin";
+      });
+    }
+
+    glassEnableSw.addEventListener("click", async () => {
+      if (glassEnableSw.disabled) return;
+      if (S.hideTaskbar) {
+        toast("Hãy tắt Ẩn Taskbar Windows trước khi bật Kính Taskbar.");
+        return;
+      }
+      const next = !S.taskbarGlassEnabled;
+      set("taskbarGlassEnabled", next);
+      glassEnableSw.classList.toggle("on", next);
+      glassEnableSw.title = next ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật";
+      updatePreviewVisual();
+      scheduleGlassStatusRefresh(220);
+    });
+
+    async function refreshGlassHardwareState() {
+      if (!p.isConnected) return;
+      const [stRes, monRes] = await Promise.all([
+        invoke("get_taskbar_glass_status").catch(() => null),
+        invoke("list_monitors").catch(() => null)
+      ]);
+      if (!p.isConnected) return;
+      if (monRes && Array.isArray(monRes.monitors)) {
+        glassMonitors = monRes.monitors;
+        renderGlassMonitors();
+      }
+      if (stRes && typeof stRes === "object") {
+        applyGlassStatus(stRes);
+      }
+    }
+
+    function scheduleGlassStatusRefresh(delayMs = 180) {
+      clearTimeout(statusRefreshTimer);
+      statusRefreshTimer = setTimeout(() => {
+        if (p.isConnected) refreshGlassHardwareState();
+      }, delayMs);
+    }
+
+    const hideTaskbarRow = toggleRow("hideTaskbar", "Ẩn thanh Taskbar Windows gốc", "Tùy chọn không gian tối đa khi dùng Deck làm thanh chính", {
+      after: () => {
+        applyGlassStatus(lastGlassStatus);
+        updatePreviewVisual();
+        scheduleGlassStatusRefresh(220);
+      }
+    });
+
+    renderGlassMonitors();
+    applyGlassStatus(null);
+    updatePreviewVisual();
+    requestAnimationFrame(() => {
+      if (p.isConnected) refreshGlassHardwareState();
+    });
+
+    const windowsColorRow = el("div", "row col");
+    windowsColorRow.appendChild(rowText("Màu biểu tượng Taskbar Windows", "Đổi chế độ màu Windows: Sáng cho biểu tượng tối; Tối cho biểu tượng sáng. Thay đổi này cũng áp dụng cho giao diện Windows và ứng dụng, không chỉ Island."));
+    const windowsColorActions = el("div", "windows-color-actions");
+    for (const [dark, label] of [[false, "Sáng · biểu tượng tối"], [true, "Tối · biểu tượng sáng"]]) {
+      const button = el("button", "btn", `<span>${label}</span>`);
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        const buttons = [...windowsColorActions.querySelectorAll("button")];
+        buttons.forEach(b => b.disabled = true);
+        try {
+          await invoke("set_windows_dark_mode", {dark});
+          buttons.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+          toast("Đã đổi chế độ màu Windows. Một số ứng dụng cần mở lại để cập nhật.");
+        } catch (_) { toast("Không đổi được màu Windows. Hãy thử trong Cài đặt Windows → Cá nhân hóa → Màu sắc."); }
+        finally { buttons.forEach(b => b.disabled = false); }
+      });
+      windowsColorActions.appendChild(button);
+    }
+    windowsColorRow.appendChild(windowsColorActions);
+
     p.append(
+      sectionLabel("Màu sắc & khả năng hiển thị"),
+      card(windowsColorRow),
       sectionLabel("Thanh ứng dụng Deck (Đáy màn hình)"),
       card(
         toggleRow("enableDeck", "Bật thanh Deck ứng dụng", "Thanh chứa App Grid, ứng dụng ghim, cửa sổ đang mở, Downloads & Thùng rác"),
@@ -1946,9 +2441,25 @@ const RENDER = {
       ),
       sectionLabel("Thanh tác vụ Windows"),
       card(
-        toggleRow("hideTaskbar", "Ẩn thanh Taskbar Windows gốc", "Tùy chọn không gian tối đa khi dùng Deck làm thanh chính"),
+        hideTaskbarRow,
         note,
         recRow
+      ),
+      sectionLabel("Kính Taskbar (Taskbar Windows gốc)"),
+      card(
+        glassEnableRow,
+        glassWarnNote,
+        previewWrap,
+        monRow,
+        modeRow,
+        alphaRow,
+        colorSourceRow,
+        manualColorRow,
+        smartMaxRow,
+        pauseFsRow,
+        perfModeRow,
+        hideBorderRow,
+        restoreGlassRow
       )
     );
   },
@@ -1971,18 +2482,491 @@ const RENDER = {
 
   desktop(p) {
     const galRow = el("div", "row");
-    galRow.appendChild(rowText("Thư viện Desktop Widgets (7 loại)", "Gồm Đồng hồ kim, Đồng hồ số, Giờ thế giới, Lịch họp, Lịch tháng, Pin & Hệ thống"));
-    const btnGal = el("button", "btn primary", '<svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Mở Thư viện Widgets</span>');
+    galRow.appendChild(rowText("Thư viện Desktop Widgets", "4 chủ đề desktop · 9 bộ widget · Tùy chỉnh từng màn hình"));
+    const btnGal = el("button", "btn primary", '<svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Quản lý Widgets</span>');
     btnGal.addEventListener("click", async () => {
       if (!S.enableWidgets) {
         set("enableWidgets", true);
-        setTimeout(() => emit("island-open-widget-gallery", true).catch(() => {}), 420);
+        setTimeout(() => emit("island-open-widget-gallery", {view: "active"}).catch(() => {}), 450);
       } else {
-        emit("island-open-widget-gallery", true).catch(() => {});
+        await invoke("sync_widget_windows").catch(() => {});
+        emit("island-open-widget-gallery", {view: "active"}).catch(() => {});
       }
       toast("Đã mở Thư viện Desktop Widgets!");
     });
     galRow.appendChild(btnGal);
+
+    const desktopIconsRow = el("div", "row");
+    desktopIconsRow.append(rowText("Biểu tượng ứng dụng trên desktop", "Ẩn/hiện lối tắt và tệp trên desktop; giữ nguyên nền và widgets."));
+    const iconsButton = el("button", "btn", "Đang kiểm tra…");
+    iconsButton.type = "button"; iconsButton.disabled = true;
+    const showIconState = visible => {
+      iconsButton.textContent = visible ? "Ẩn biểu tượng desktop" : "Hiện biểu tượng desktop";
+      iconsButton.setAttribute("aria-pressed", String(!visible)); iconsButton.disabled = false;
+    };
+    invoke("get_desktop_icons_visible").then(value => {
+      if (typeof value === "boolean") showIconState(value);
+      else iconsButton.textContent = "Explorer chưa sẵn sàng";
+    }).catch(() => { iconsButton.textContent = "Explorer chưa sẵn sàng"; });
+    iconsButton.addEventListener("click", async () => {
+      iconsButton.disabled = true;
+      try {
+        const current = await invoke("get_desktop_icons_visible");
+        if (typeof current !== "boolean") throw new Error("Không đọc được trạng thái desktop");
+        showIconState(await invoke("set_desktop_icons_visible", {visible: !current}));
+      } catch (error) { iconsButton.disabled = false; toast(String(error)); }
+    });
+    desktopIconsRow.append(iconsButton);
+
+    const themeStatusNote = el("div", "row-d", "Chọn chủ đề, chế độ Ảnh tĩnh hoặc Video của tôi, chọn tệp cho chủ đề rồi bấm Áp dụng.");
+    themeStatusNote.style.marginTop = "4px";
+
+    let settingsPackId = "rung_xanh";
+    let settingsThemeMode = "static";
+    let settingsThemeFit = "fill";
+    let settingsThemeMon = 0;
+    let settingsMonitors = [];
+    let settingsTargetMonIds = [];
+    let settingsPacks = [];
+    let settingsThemeState = null;
+
+    const themeChoices = el("div", "desktop-theme-grid");
+    const packSel = el("select", "sel desktop-select");
+    packSel.hidden = true;
+    packSel.setAttribute("aria-label", "Chủ đề desktop");
+    packSel.innerHTML = '<option value="rung_xanh">Rừng xanh</option><option value="goku">Goku</option><option value="robot">Robot</option><option value="pastel_bloom">Pastel Bloom</option>';
+
+    const pauseBatteryLabel = el("label", "row-d");
+    const pauseBatteryInput = document.createElement("input");
+    pauseBatteryInput.type = "checkbox";
+    pauseBatteryInput.checked = true;
+    pauseBatteryLabel.append(pauseBatteryInput, document.createTextNode(" Tạm dừng video khi dùng pin"));
+    const modeSel = el("select", "sel desktop-select");
+    modeSel.id = "desktopBgMode";
+    modeSel.innerHTML = '<option value="static">Ảnh tĩnh</option><option value="video">Video của tôi</option>';
+
+    const fitSel = el("select", "sel desktop-select");
+    fitSel.id = "desktopBgFit";
+    fitSel.innerHTML = '<option value="fill">Phủ kín (Fill)</option><option value="fit">Vừa khung (Fit)</option>';
+
+    const monPickerBar = el("div", "desktop-monitor-picker");
+
+    const mediaInfoLbl = el("div", "row-d", "");
+    mediaInfoLbl.style.marginTop = "4px";
+
+    const btnPickBg = el("button", "btn", "<span>Chọn video…</span>");
+    btnPickBg.type = "button";
+    const btnClearBg = el("button", "btn", "<span>Bỏ video</span>");
+    btnClearBg.type = "button";
+    btnClearBg.hidden = true;
+
+    const btnApplyTheme = el("button", "btn primary", "<span>Áp dụng</span>");
+    btnApplyTheme.type = "button";
+    const btnUndoTheme = el("button", "btn", '<svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Hoàn tác</span>');
+    btnUndoTheme.type = "button";
+
+    function shortBase(p) {
+      if (!p) return "";
+      const c = String(p).replace(/\\/g, "/");
+      return c.split("/").pop() || c;
+    }
+
+    function settingsMonId(m, i = 0) {
+      if (!m) return `IDX:${i}`;
+      return (typeof m.id === "string" && m.id.trim()) ? m.id.trim() : `IDX:${Number.isInteger(m.index) ? m.index : i}`;
+    }
+
+    function ensureSettingsTargetMonIds() {
+      const mons = settingsMonitors.length > 0
+        ? settingsMonitors
+        : [{ index: 0, id: "IDX:0", name: "Màn hình 1", width: 1920, height: 1080, scale_factor: 1, primary: true }];
+      const validSet = new Set(mons.map((m, i) => settingsMonId(m, i)));
+      settingsTargetMonIds = settingsTargetMonIds.filter((id) => validSet.has(id));
+      if (settingsTargetMonIds.length === 0) {
+        const prim = mons.find((m) => m.primary) || mons[0];
+        settingsTargetMonIds = [settingsMonId(prim, 0)];
+      }
+      const firstM = mons.find((m, i) => settingsMonId(m, i) === settingsTargetMonIds[0]) || mons[0];
+      settingsThemeMon = Number.isInteger(firstM?.index) ? firstM.index : 0;
+      return mons;
+    }
+
+    function resolveSettingsPackMedia(curPack, isVid, focusId) {
+      if (isVid) {
+        const monE = curPack.monitor_media && curPack.monitor_media[focusId];
+        if (monE && monE.path) {
+          return { path: monE.path, exists: Boolean(monE.exists) };
+        }
+        return { path: curPack.saved_video_path || null, exists: Boolean(curPack.saved_video_exists) };
+      }
+      const monStE = curPack.monitor_static_media && curPack.monitor_static_media[focusId];
+      if (monStE && monStE.path) {
+        return { path: monStE.path, exists: Boolean(monStE.exists) };
+      }
+      return { path: curPack.saved_static_path || null, exists: Boolean(curPack.saved_static_exists) };
+    }
+
+    function renderSettingsMonPicker() {
+      if (!monPickerBar.isConnected) return;
+      const mons = ensureSettingsTargetMonIds();
+      monPickerBar.innerHTML = "";
+      const allIds = mons.map((m, i) => settingsMonId(m, i));
+      const allOn = allIds.length > 0 && allIds.every((id) => settingsTargetMonIds.includes(id));
+
+      if (mons.length > 1) {
+        const allBtn = el("button", allOn ? "btn primary" : "btn", `<span>Tất cả màn (${mons.length})</span>`);
+        allBtn.type = "button";
+        allBtn.setAttribute("aria-pressed", String(allOn));
+        allBtn.addEventListener("click", () => {
+          settingsTargetMonIds = allOn ? [allIds[0]] : [...allIds];
+          renderSettingsMonPicker();
+          renderSettingsThemeUi();
+        });
+        monPickerBar.appendChild(allBtn);
+      }
+
+      mons.forEach((m, i) => {
+        const mid = settingsMonId(m, i);
+        const isOn = settingsTargetMonIds.includes(mid);
+        const idx = Number.isInteger(m.index) ? m.index : i;
+        const tags = [];
+        if (m.primary) tags.push("Chính");
+        if (m.portrait || m.height > m.width) tags.push("Dọc");
+        const dims = (m.width && m.height) ? ` ${m.width}x${m.height}` : "";
+        const btn = el("button", isOn ? "btn primary" : "btn", `<span>Màn ${idx + 1}${tags.length ? " · " + tags.join("·") : ""}${dims}</span>`);
+        btn.type = "button";
+        btn.setAttribute("aria-pressed", String(isOn));
+        btn.addEventListener("click", () => {
+          if (mons.length === 1) return;
+          if (isOn && settingsTargetMonIds.length > 1) {
+            settingsTargetMonIds = settingsTargetMonIds.filter((id) => id !== mid);
+          } else if (!isOn) {
+            settingsTargetMonIds = [...settingsTargetMonIds, mid];
+          }
+          renderSettingsMonPicker();
+          renderSettingsThemeUi();
+        });
+        monPickerBar.appendChild(btn);
+      });
+    }
+
+    function renderSettingsThemeUi() {
+      if (!packSel.isConnected) return;
+      const desktopPacks = settingsPacks.length ? settingsPacks : [
+        {id:"rung_xanh",title:"Rừng Xanh"}, {id:"goku",title:"Chiến Binh Saiya"},
+        {id:"robot",title:"Robot Tương Lai"}, {id:"pastel_bloom",title:"Pastel Bloom"}
+      ];
+      const packs = [...desktopPacks, ...REFERENCE_WIDGET_PRESETS.map(pk => ({...pk, id:`collection:${pk.id}`, collectionId:pk.id, widget_count:pk.items.length}))];
+      const collection = packs.find(pk => pk.id === settingsPackId)?.collectionId;
+      backgroundStep.hidden = performance.hidden = btnUndoTheme.hidden = Boolean(collection);
+      btnApplyTheme.querySelector("span").textContent = collection ? "Thêm widget cho màn đã chọn" : "Áp dụng cho màn đã chọn";
+      themeChoices.replaceChildren();
+      packSel.replaceChildren(...packs.map(pk => {
+        const option = document.createElement("option"); option.value = pk.id; option.textContent = pk.title; return option;
+      }));
+      packSel.value = settingsPackId;
+      packs.forEach(pk => {
+        const button = el("button", "desktop-theme-option"); button.type = "button";
+        button.setAttribute("aria-pressed", String(pk.id === settingsPackId));
+        const image = document.createElement("img"); image.alt = ""; image.loading = "lazy";
+        image.src = pk.collectionId ? `assets/widget-collections/${pk.collectionId}.webp` : pk.preview_data_url || `themes/${pk.id}/preview.jpg`;
+        const title = el("span", "desktop-theme-title"); title.textContent = pk.title;
+        const note = el("span", "desktop-theme-caption"); note.textContent = pk.collectionId ? `${pk.widget_count} widget · Giữ nguyên hình nền` : ({rung_xanh:"6 widget · Giờ, mây & sóng nhạc",goku:"6 widget · Giờ, nhạc & trích dẫn",robot:"4 widget · Thứ & ngày lớn",pastel_bloom:"7 widget · Đồng hồ & nhạc"})[pk.id] || `${pk.widget_count || ""} widget`;
+        button.append(image, title, note);
+        button.addEventListener("click", () => { settingsPackId = pk.id; renderSettingsThemeUi(); });
+        themeChoices.append(button);
+      });
+      ensureSettingsTargetMonIds();
+      if (collection) {
+        themeStatusNote.textContent = "Chỉ thêm bộ widget trên màn đã chọn. Giữ nguyên hình nền và các widget khác.";
+        themeStatusNote.style.color = "";
+        return;
+      }
+      const focusId = settingsTargetMonIds[0];
+      const curPack = settingsPacks.find((pk) => pk.id === settingsPackId) || { id: settingsPackId, title: settingsPackId };
+      const isVid = settingsThemeMode === "video";
+      const mediaInfo = resolveSettingsPackMedia(curPack, isVid, focusId);
+      if (isVid) {
+        if (!mediaInfo.path) {
+          btnPickBg.querySelector("span").textContent = "Chọn video…";
+          btnClearBg.hidden = true;
+          mediaInfoLbl.textContent = `Chủ đề "${curPack.title || settingsPackId}" chưa chọn video. Hãy bấm "Chọn video…" để chọn tệp trên máy.`;
+          mediaInfoLbl.style.color = "";
+        } else if (!mediaInfo.exists) {
+          btnPickBg.querySelector("span").textContent = "Chọn lại video…";
+          btnClearBg.querySelector("span").textContent = "Bỏ video";
+          btnClearBg.hidden = false;
+          mediaInfoLbl.textContent = `Không tìm thấy video đã chọn (đã bị di chuyển hoặc xóa): ${shortBase(mediaInfo.path)}`;
+          mediaInfoLbl.style.color = "#fbbf24";
+        } else {
+          btnPickBg.querySelector("span").textContent = "Đổi video…";
+          btnClearBg.querySelector("span").textContent = "Bỏ video";
+          btnClearBg.hidden = false;
+          mediaInfoLbl.textContent = `Video đã nhớ cho "${curPack.title || settingsPackId}": ${shortBase(mediaInfo.path)}`;
+          mediaInfoLbl.title = mediaInfo.path;
+          mediaInfoLbl.style.color = "";
+        }
+      } else {
+        if (!mediaInfo.path) {
+          btnPickBg.querySelector("span").textContent = "Chọn ảnh…";
+          btnClearBg.hidden = true;
+          mediaInfoLbl.textContent = curPack.background_note || `Dùng ảnh tĩnh mặc định của chủ đề "${curPack.title || settingsPackId}".`;
+          mediaInfoLbl.style.color = "";
+        } else if (!mediaInfo.exists) {
+          btnPickBg.querySelector("span").textContent = "Chọn lại ảnh…";
+          btnClearBg.querySelector("span").textContent = "Ảnh mặc định";
+          btnClearBg.hidden = false;
+          mediaInfoLbl.textContent = `Không tìm thấy ảnh riêng (đã bị di chuyển hoặc xóa): ${shortBase(mediaInfo.path)}`;
+          mediaInfoLbl.style.color = "#fbbf24";
+        } else {
+          btnPickBg.querySelector("span").textContent = "Đổi ảnh…";
+          btnClearBg.querySelector("span").textContent = "Ảnh mặc định";
+          btnClearBg.hidden = false;
+          mediaInfoLbl.textContent = `Ảnh riêng của "${curPack.title || settingsPackId}": ${shortBase(mediaInfo.path)}`;
+          mediaInfoLbl.title = mediaInfo.path;
+          mediaInfoLbl.style.color = "";
+        }
+      }
+      btnUndoTheme.disabled = !Boolean(settingsThemeState?.can_undo);
+      if (settingsThemeState) {
+        const monState = (settingsThemeState.monitors && settingsThemeState.monitors[focusId]) || settingsThemeState;
+        const wp = monState?.wallpaper_status || settingsThemeState.wallpaper_status;
+        const err = monState?.video_error || wp?.fallback_error || "";
+        const targetSummary = settingsTargetMonIds.length > 1
+          ? `${settingsTargetMonIds.length} màn hình`
+          : `Màn ${(settingsThemeMon || 0) + 1}`;
+        if (monState?.video_missing || err) {
+          themeStatusNote.textContent = err || monState?.status_message || "Video nền bị thiếu hoặc lỗi phát.";
+          themeStatusNote.style.color = "#fbbf24";
+        } else if (monState?.mode === "video" && wp?.active && wp?.playing) {
+          themeStatusNote.textContent = `Đang phát video: ${shortBase(wp.source_path || monState.custom_bg_path)} · ${targetSummary}`;
+          themeStatusNote.style.color = "";
+        } else if (settingsThemeState.status_message) {
+          themeStatusNote.textContent = settingsThemeState.status_message;
+          themeStatusNote.style.color = "";
+        }
+      }
+    }
+
+    async function loadSettingsMonitors() {
+      const res = await invoke("list_monitors").catch(() => null);
+      const mons = Array.isArray(res?.monitors) ? res.monitors : [];
+      if (mons.length > 0 && monPickerBar.isConnected) {
+        settingsMonitors = mons;
+        renderSettingsMonPicker();
+        renderSettingsThemeUi();
+      }
+    }
+
+    async function refreshSettingsThemeData(syncSelections = false) {
+      const [packsRes, stateRes] = await Promise.allSettled([
+        invoke("list_theme_packs"),
+        invoke("get_active_theme_state")
+      ]);
+      if (packsRes.status === "fulfilled" && Array.isArray(packsRes.value)) {
+        settingsPacks = packsRes.value;
+      }
+      if (stateRes.status === "fulfilled" && stateRes.value) {
+        settingsThemeState = stateRes.value;
+        if (syncSelections && !settingsPackId.startsWith("collection:")) {
+          if (typeof stateRes.value.pause_on_battery === "boolean") pauseBatteryInput.checked = stateRes.value.pause_on_battery;
+          if (stateRes.value.active_pack_id) {
+            settingsPackId = stateRes.value.active_pack_id;
+            packSel.value = settingsPackId;
+          }
+          if (stateRes.value.mode === "static" || stateRes.value.mode === "video") {
+            settingsThemeMode = stateRes.value.mode;
+            modeSel.value = settingsThemeMode;
+          }
+          if (stateRes.value.fit_mode === "fit" || stateRes.value.fit_mode === "fill") {
+            settingsThemeFit = stateRes.value.fit_mode;
+            fitSel.value = settingsThemeFit;
+          }
+          if (stateRes.value.monitor_id && settingsMonitors.length > 0) {
+            settingsTargetMonIds = [stateRes.value.monitor_id];
+            renderSettingsMonPicker();
+          }
+        }
+      }
+      renderSettingsThemeUi();
+    }
+
+    packSel.addEventListener("change", () => {
+      settingsPackId = packSel.value;
+      renderSettingsThemeUi();
+    });
+    modeSel.addEventListener("change", () => {
+      settingsThemeMode = modeSel.value === "video" ? "video" : "static";
+      renderSettingsThemeUi();
+    });
+    fitSel.addEventListener("change", () => {
+      settingsThemeFit = fitSel.value === "fit" ? "fit" : "fill";
+    });
+
+    loadSettingsMonitors();
+
+    btnPickBg.addEventListener("click", async () => {
+      const kind = settingsThemeMode === "video" ? "video" : "static";
+      ensureSettingsTargetMonIds();
+      try {
+        const picked = await invoke("pick_theme_bg_file", { kind });
+        if (typeof picked === "string" && picked.trim()) {
+          await invoke("set_theme_pack_media", {
+            packId: settingsPackId,
+            kind,
+            path: picked.trim(),
+            targetMonitorIds: settingsTargetMonIds
+          });
+          await refreshSettingsThemeData(false);
+          toast(kind === "video" ? "Đã lưu video cho chủ đề! Bấm Áp dụng để dùng." : "Đã lưu ảnh cho chủ đề!");
+        }
+      } catch (err) {
+        toast(`Không chọn được tệp: ${String(err)}`);
+      }
+    });
+
+    btnClearBg.addEventListener("click", async () => {
+      const kind = settingsThemeMode === "video" ? "video" : "static";
+      ensureSettingsTargetMonIds();
+      try {
+        await invoke("set_theme_pack_media", {
+          packId: settingsPackId,
+          kind,
+          path: null,
+          targetMonitorIds: settingsTargetMonIds
+        });
+        await refreshSettingsThemeData(false);
+        toast(kind === "video" ? "Đã bỏ video riêng của chủ đề" : "Đã trả về ảnh mặc định");
+      } catch (err) {
+        toast(`Lỗi cập nhật: ${String(err)}`);
+      }
+    });
+
+    btnApplyTheme.addEventListener("click", async () => {
+      ensureSettingsTargetMonIds();
+      if (settingsPackId.startsWith("collection:")) {
+        const collectionId = settingsPackId.slice(11);
+        const targets = [...settingsTargetMonIds];
+        btnApplyTheme.disabled = true;
+        try {
+          const baseContent = await invoke("load_data_file", {filename:"desktop_widgets.txt"});
+          if (typeof baseContent !== "string") throw new Error("Không đọc được dữ liệu widget");
+          const current = JSON.parse(baseContent || "[]");
+          if (!Array.isArray(current)) throw new Error("Dữ liệu widget không hợp lệ");
+          const monitors = ensureSettingsTargetMonIds().map((m,i) => ({...m,id:settingsMonId(m,i)}));
+          const widgets = mergeReferenceCollectionWidgets(current, collectionId, targets, monitors);
+          await invoke("save_widget_changes", {baseContent:baseContent || "[]",content:JSON.stringify(widgets)});
+          if (!S.enableWidgets) {
+            const enabled = {...S,enableWidgets:true};
+            await invoke("save_data_file", {filename:"settings.txt",content:JSON.stringify(enabled,null,2)});
+            S.enableWidgets = true;
+            await emit("island-settings", {settings:S,changed:"enableWidgets"});
+          }
+          await invoke("sync_widget_windows");
+          toast("Đã thêm bộ widget · Giữ nguyên hình nền");
+        } catch (err) {
+          toast(`Không thể thêm bộ widget: ${String(err)}`);
+        } finally {
+          if (btnApplyTheme.isConnected) btnApplyTheme.disabled = false;
+        }
+        return;
+      }
+      const curPack = settingsPacks.find((pk) => pk.id === settingsPackId);
+      const isVid = settingsThemeMode === "video";
+      const mediaInfo = curPack ? resolveSettingsPackMedia(curPack, isVid, settingsTargetMonIds[0]) : { path: null, exists: false };
+      if (isVid) {
+        if (!mediaInfo.path) {
+          toast("Chưa chọn video cho chủ đề này. Hãy bấm \"Chọn video…\" trước.");
+          return;
+        }
+        if (!mediaInfo.exists) {
+          toast("Tệp video đã bị di chuyển hoặc xóa. Hãy bấm \"Chọn lại video…\".");
+          return;
+        }
+      }
+      btnApplyTheme.disabled = true;
+      try {
+        const res = await invoke("apply_theme_pack", {
+          packId: settingsPackId,
+          mode: settingsThemeMode,
+          fitMode: settingsThemeFit,
+          monitorIndex: settingsThemeMon,
+          targetMonitorIds: settingsTargetMonIds,
+          pauseOnBattery: pauseBatteryInput.checked,
+          customBgPath: null
+        });
+        await refreshSettingsThemeData(false);
+        toast(res?.status_message || "Đã áp dụng chủ đề!");
+      } catch (err) {
+        toast(`Lỗi áp dụng chủ đề: ${String(err)}`);
+      } finally {
+        if (btnApplyTheme.isConnected) btnApplyTheme.disabled = false;
+      }
+    });
+
+    btnUndoTheme.addEventListener("click", async () => {
+      try {
+        ensureSettingsTargetMonIds();
+        const res = await invoke("undo_theme_pack", {
+          targetMonitorIds: settingsTargetMonIds.length > 0 ? settingsTargetMonIds : null
+        });
+        await refreshSettingsThemeData(true);
+        toast(res?.status_message || "Đã hoàn tác chủ đề trước đó!");
+      } catch (err) {
+        toast(`Không thể hoàn tác chủ đề: ${String(err)}`);
+      }
+    });
+
+    const presetRow = el("div", "desktop-setup card");
+    const intro = el("div", "desktop-intro");
+    intro.append(el("div", "desktop-eyebrow", "KHÔNG GIAN CỦA BẠN"), el("h2", "", "Một chủ đề. Cả desktop."), el("p", "row-d", "Chọn bố cục widget rồi dùng ảnh hoặc video yêu thích của bạn."));
+    function step(number, title, description, ...controls) {
+      const block = el("section", "desktop-step");
+      const heading = el("div", "desktop-step-heading");
+      heading.append(el("span", "desktop-step-number", number), rowText(title, description));
+      block.append(heading, ...controls); return block;
+    }
+    const fields = el("div", "desktop-fields");
+    function field(title, control) {
+      const label = el("label", "desktop-field"); label.append(el("span", "", title), control); return label;
+    }
+    fields.append(field("Loại hình nền", modeSel), field("Cách hiển thị", fitSel));
+    const media = el("div", "desktop-media");
+    const mediaActions = el("div", "desktop-media-actions"); mediaActions.append(btnPickBg, btnClearBg);
+    media.append(mediaInfoLbl, mediaActions);
+    const performance = el("div", "desktop-performance");
+    performance.append(el("span", "desktop-auto-badge", "TỰ ĐỘNG"), rowText("Nhường tài nguyên cho game", "Dừng video trên màn có game toàn màn hình hoặc cửa sổ phóng to. Tự phát tiếp khi trở về desktop."), pauseBatteryLabel);
+    const footer = el("div", "desktop-apply");
+    themeStatusNote.setAttribute("role", "status"); themeStatusNote.setAttribute("aria-live", "polite");
+    btnApplyTheme.querySelector("span").textContent = "Áp dụng cho màn đã chọn";
+    footer.append(themeStatusNote, btnUndoTheme, btnApplyTheme);
+    const backgroundStep = step("3", "Chọn hình nền", "Video cần do bạn chọn từ máy. Ảnh tĩnh sẽ thay hình nền Windows trên màn đã chọn.", fields, media);
+    presetRow.append(intro, packSel,
+      step("1", "Chọn chủ đề", "Áp dụng sẵn vị trí, màu sắc và kiểu widget. Bạn vẫn có thể sửa từng widget.", themeChoices),
+      step("2", "Chọn màn hình", "Áp dụng cho màn đã chọn. Các bộ chỉ widget sẽ giữ nguyên hình nền.", monPickerBar),
+      backgroundStep,
+      performance, footer);
+
+    renderSettingsMonPicker();
+    refreshSettingsThemeData(true);
+    {
+      let desktopPageActive = true;
+      pageCleanups.push(() => { desktopPageActive = false; });
+      listen("island-theme-applied", () => {
+        if (!desktopPageActive || !packSel.isConnected) return;
+        refreshSettingsThemeData(false);
+      }).then((unlisten) => {
+        if (desktopPageActive) pageCleanups.push(unlisten);
+        else try { unlisten(); } catch (_) {}
+      }).catch(() => {});
+      listen("island-monitors-changed", () => {
+        if (!desktopPageActive || !monPickerBar.isConnected) return;
+        loadSettingsMonitors();
+      }).then((unlisten) => {
+        if (desktopPageActive) pageCleanups.push(unlisten);
+        else try { unlisten(); } catch (_) {}
+      }).catch(() => {});
+    }
 
     const scRow = el("div", "row");
     scRow.appendChild(rowText("Khôi phục các cửa sổ đang cất", "Đưa toàn bộ cửa sổ thu gọn ở cạnh trái trở lại vị trí ban đầu"));
@@ -1994,14 +2978,16 @@ const RENDER = {
     scRow.appendChild(btnUnpark);
 
     p.append(
-      sectionLabel("Tiện ích trên Màn hình nền (Desktop Widgets)"),
+      presetRow,
+      sectionLabel("Widgets trên desktop"),
       card(
         toggleRow("enableWidgets", "Bật lớp Desktop Widgets trong suốt", "Vùng trống tự động xuyên chuột hoàn toàn, kéo thẻ bám lưới 16px"),
         segRow("widgetsStyle", "Phong cách thẻ Widget", "Original thanh lịch, Crystal kính pha lê hoặc Obsidian tối sâu", [
           ["original", "Original"], ["crystal", "Crystal"], ["obsidian", "Obsidian"]
         ]),
         toggleRow("widgetsTopmost", "Giữ Widgets luôn nổi trên cửa sổ khác", "Bật để ghim Widget nổi lên trên; tắt để nằm nền Desktop"),
-        galRow
+        galRow,
+        desktopIconsRow
       ),
       sectionLabel("Không gian Cửa sổ (Scene Workspace)"),
       card(
@@ -2286,7 +3272,7 @@ const RENDER = {
     calRow.appendChild(buildCalendarPreview());
 
     // Thẻ đồng bộ Google Tasks 2 chiều (Lucian #401 + #438)
-    const gSyncRow = el("div", "row");
+    const gSyncRow = el("div", "row connection-row");
     const gStatusTitle = googleTasksStatus.connected
       ? `<span class="status-dot on" aria-hidden="true"></span>Đã liên kết${googleTasksStatus.email ? `: ${googleTasksStatus.email}` : ""}`
       : '<span class="status-dot" aria-hidden="true"></span>Chưa liên kết tài khoản Google';
@@ -2296,11 +3282,7 @@ const RENDER = {
         ? "Chỉ cần bấm Đăng nhập, chọn tài khoản Google và tích chọn quyền Google Tasks để đồng bộ 2 chiều tự động"
         : "Đăng nhập Google 1 lần để đồng bộ danh sách việc cần làm 2 chiều theo thời gian thực");
     gSyncRow.appendChild(rowText(gStatusTitle, gStatusDesc));
-    const gBtnWrap = el("div", "");
-    gBtnWrap.style.display = "flex";
-    gBtnWrap.style.gap = "8px";
-    gBtnWrap.style.flex = "none";
-    gBtnWrap.style.alignItems = "center";
+    const gBtnWrap = el("div", "connection-actions");
     let inpCid = null;
     let inpCsec = null;
 
@@ -2349,10 +3331,16 @@ const RENDER = {
       });
       const btnDisc = el("button", "btn danger", "Ngắt kết nối");
       btnDisc.addEventListener("click", async () => {
-        await invoke("google_tasks_disconnect").catch(() => {});
-        googleTasksStatus = { ...googleTasksStatus, connected: false, email: "", last_sync: "" };
-        toast("Đã ngắt liên kết Google Tasks");
-        renderPage();
+        btnDisc.disabled = true;
+        try {
+          await invoke("google_tasks_disconnect");
+          googleTasksStatus = { ...googleTasksStatus, connected: false, email: "", last_sync: "" };
+          toast("Đã ngắt liên kết Google Tasks");
+          renderPage();
+        } catch (error) {
+          btnDisc.disabled = false;
+          toast(`Không thể ngắt kết nối: ${error}`);
+        }
       });
       gBtnWrap.append(btnSyncNow, btnDisc);
     } else {
@@ -2396,6 +3384,12 @@ const RENDER = {
       gBtnWrap.appendChild(btnAuth);
     }
     gSyncRow.appendChild(gBtnWrap);
+    if (!googleTasksStatus.connected) {
+      const help = el("div", "connection-help");
+      help.appendChild(el("ol", "", "<li>Mở trang đăng nhập trên trình duyệt.</li><li>Chọn tài khoản và cho phép đồng bộ công việc.</li><li>Quay lại Island; trạng thái kết nối sẽ tự cập nhật.</li>"));
+      help.style.flexBasis = "100%";
+      gSyncRow.appendChild(help);
+    }
 
     const gCredRow = el("div", "row col");
     const advDetails = el("details", "gtask-adv");
@@ -2598,8 +3592,31 @@ const RENDER = {
       ["Jakarta", "Jakarta"], ["Kuala Lumpur", "Kuala Lumpur"], ["Mecca", "Mecca"], ["Tokyo", "Tokyo"]
     ];
 
+    const musicLibraryRow = el("div", "row");
+    musicLibraryRow.append(rowText("Island", "Tìm bài, quản lý hàng đợi và playlist; tiếp tục phát khi đóng trang nhạc."));
+    const openMusicButton = el("button", "btn primary", "Mở Âm nhạc");
+    openMusicButton.addEventListener("click", () => invoke("open_music_window").catch(error => toast(String(error))));
+    musicLibraryRow.append(openMusicButton);
+    const musicPrivacyNote = el(
+      "details",
+      "settings-provider",
+      `<summary>${uxSvg("shield", 14)}<span>Chi tiết kết nối &amp; quyền riêng tư</span></summary><p>Lưu ý quyền riêng tư: Đăng nhập SoundCloud sử dụng máy chủ trung gian bên thứ ba <b>motlysuana.org</b> để lưu giữ phiên OAuth và chuyển tiếp yêu cầu xác thực. Chỉ đăng nhập nếu bạn tin cậy dịch vụ này.</p>`
+    );
+
+    const clipClearAllRow = el("div", "row");
+    clipClearAllRow.appendChild(rowText("Xóa toàn bộ ảnh & lịch sử Clipboard", "Gỡ bỏ cả mục đã ghim, ảnh đã chụp trên đĩa và lịch sử clipboard.txt"));
+    const btnClipClearAll = el("button", "btn danger", `${uxSvg("trash", 13)}<span>Xóa toàn bộ ảnh &amp; lịch sử Clipboard</span>`);
+    btnClipClearAll.type = "button";
+    btnClipClearAll.addEventListener("click", async () => {
+      await invoke("clear_clipboard_images", { includePinned: true }).catch(() => {});
+      await invoke("save_data_file", { filename: "clipboard.txt", content: "[]" }).catch(() => {});
+      toast("Đã xóa toàn bộ ảnh & lịch sử Clipboard!");
+    });
+    clipClearAllRow.appendChild(btnClipClearAll);
+
     p.append(
       sectionLabel("Âm nhạc & Lời bài hát"),
+      card(musicLibraryRow, musicPrivacyNote),
       card(
         toggleRow("albumGlow", "Viền sáng theo bìa đĩa", "Tỏa màu chủ đạo của ảnh bài hát lên tai thỏ"),
         toggleRow("audioVisualizer", "Sóng nhạc & Pet nhún theo âm thanh thật", "Đồng bộ biên độ WASAPI 60fps với cột sóng & chuyển động linh vật"),
@@ -2621,9 +3638,18 @@ const RENDER = {
       ),
       sectionLabel("Khay tệp, Clipboard & Thông báo"),
       card(
-        toggleRow("clipboard", "Ghi nhớ lịch sử Clipboard", "Lưu văn bản sao chép (tự bỏ qua trình quản lý mật khẩu)"),
+        toggleRow("clipboard", "Ghi nhớ lịch sử Clipboard", "Lưu văn bản sao chép (tự bỏ qua trình quản lý mật khẩu)", {
+          after: (v) => {
+            invoke("set_clipboard_monitoring", { enable: !!v }).catch(() => {});
+          }
+        }),
         segRow("clipboardMax", "Giới hạn mục lưu", "Số bản ghi giữ trong bộ nhớ", [[5, "5"], [15, "15"], [30, "30"], [50, "50"]]),
-        toggleRow("clipboardKeep", "Lưu Clipboard ra đĩa", "Giữ lại sau khi khởi động lại máy"),
+        toggleRow("clipboardKeep", "Lưu Clipboard ra đĩa", "Giữ lại sau khi khởi động lại máy", {
+          after: (val) => {
+            invoke("set_clipboard_keep", { keep: !!val }).catch(() => {});
+          }
+        }),
+        clipClearAllRow,
         toggleRow("shelfClear", "Làm trống Khay tệp khi mở app", "Tự dọn thẻ tệp tạm từ phiên trước"),
         toggleRow("notifications", "Trung tâm thông báo & Chuông", "Hiện biểu tượng chuông và lưu lịch sử nhắc nhở"),
         toggleRow("notificationPreview", "Mở hé khi có thông báo mới", "Tự hé tai thỏ tóm tắt khi có thông báo mới"),
@@ -2647,7 +3673,7 @@ const RENDER = {
     top.innerHTML = `
       <div class="about-logo"><img src="robot-avatar-dark.svg" alt="Island Avatar" /></div>
       <div>
-        <div class="about-name">Island 1.3.0</div>
+        <div class="about-name">Island 1.3.1</div>
         <div class="row-d">Dynamic Island + Desktop Shell Suite cho Windows · GPS Thời tiết &amp; AI Đa mô hình</div>
       </div>`;
     const info = el("div", "row");
@@ -2658,7 +3684,7 @@ const RENDER = {
 
     const updCard = el("div", "card");
     const updRow = el("div", "row");
-    updRow.appendChild(rowText("Kiểm tra cập nhật (GitHub)", "So sánh phiên bản hiện tại (1.3.0) với bản phát hành tham chiếu"));
+    updRow.appendChild(rowText("Kiểm tra cập nhật (GitHub)", "So sánh phiên bản hiện tại (1.3.1) với bản phát hành tham chiếu"));
     const updBox = el("div", "update-box");
     const btnChkUpd = createMorphActionBtn(`${uxSvg("sync", 13)}<span>Kiểm tra ngay</span>`, async () => {
       const res = await invoke("check_app_update", { repo: "ThanhDuy-Dev2006/Island" }).catch(() => null);
@@ -2666,12 +3692,28 @@ const RENDER = {
         updBox.textContent = `Không kiểm tra được lúc này (${res?.error || "lỗi mạng"}).`;
         return false;
       }
-      updBox.innerHTML = `Phiên bản hiện tại: <b>${res.current}</b> · Upstream mới nhất: <b>${res.latest || "?"}</b><br/>${res.notes ? res.notes.slice(0, 180) : ""}`;
-      if (res.page_url) {
-        const lnk = el("span", "link", " Mở trang phát hành →");
+      const curEl = document.createElement("b");
+      curEl.textContent = String(res.current || "");
+      const latEl = document.createElement("b");
+      latEl.textContent = String(res.latest || "?");
+      const notesEl = document.createElement("span");
+      notesEl.textContent = String(res.notes || "").slice(0, 180);
+      const children = [
+        document.createTextNode("Phiên bản hiện tại: "),
+        curEl,
+        document.createTextNode(" · Upstream mới nhất: "),
+        latEl,
+        document.createElement("br"),
+        notesEl
+      ];
+      if (typeof res.page_url === "string" && res.page_url.startsWith("https://")) {
+        const lnk = document.createElement("span");
+        lnk.className = "link";
+        lnk.textContent = " Mở trang phát hành →";
         lnk.addEventListener("click", () => invoke("open_path_in_explorer", { path: res.page_url }).catch(() => {}));
-        updBox.appendChild(lnk);
+        children.push(lnk);
       }
+      updBox.replaceChildren(...children);
       return true;
     });
     updRow.appendChild(btnChkUpd);
@@ -2692,7 +3734,9 @@ const RENDER = {
     btnRecAll.addEventListener("click", async () => {
       set("hideTaskbar", false);
       set("enableScene", false);
+      set("taskbarGlassEnabled", false);
       await invoke("set_taskbar_hidden", { hidden: false }).catch(() => {});
+      await invoke("restore_taskbar_glass").catch(() => {});
       await invoke("scene_unpark_all").catch(() => {});
       toast("Đã khôi phục Taskbar và toàn bộ cửa sổ!");
     });
@@ -2776,7 +3820,10 @@ function navigateToPage(id, push = true) {
     navIdx = navHistory.length - 1;
   }
   currentPage = id;
-  document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.id === id));
+  document.querySelectorAll(".nav-item").forEach((x) => {
+    x.classList.toggle("active", x.dataset.id === id);
+    x.setAttribute("aria-current", x.dataset.id === id ? "page" : "false");
+  });
   updateNavHistButtons();
   renderPage();
 }
@@ -2798,7 +3845,8 @@ document.getElementById("btnNavFwd")?.addEventListener("click", () => {
 function navButton(pg) {
   const b = el("button", "nav-item" + (pg.id === currentPage ? " active" : ""));
   b.dataset.id = pg.id;
-  b.innerHTML = `<span class="nav-ic" style="background:${pg.color}"><svg viewBox="0 0 16 16">${IC[pg.icon]}</svg></span><span class="nav-lbl">${pg.label}</span>`;
+  b.setAttribute("aria-current", pg.id === currentPage ? "page" : "false");
+  b.innerHTML = `<span class="nav-ic" aria-hidden="true"><svg viewBox="0 0 16 16">${IC[pg.icon]}</svg></span><span class="nav-lbl">${pg.label}</span>`;
   b.addEventListener("click", () => navigateToPage(pg.id, pg.id !== currentPage));
   return b;
 }
@@ -2897,7 +3945,15 @@ async function renderGlobalSearch(rawQuery) {
   scroller.scrollTop = keepScroll;
 }
 
+const pageCleanups = [];
+function cleanupPageResources() {
+  pageCleanups.splice(0).forEach((fn) => {
+    try { fn(); } catch (_) {}
+  });
+}
+
 async function renderPage() {
+  cleanupPageResources();
   const searchInp = document.getElementById("navSearchInput");
   const activeQuery = searchInp ? searchInp.value.trim() : "";
   if (activeQuery) {
@@ -3043,15 +4099,19 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
     if (e.payload?.water) waterToday = e.payload.water;
     if (e.payload?.weather) Object.assign(weatherInfo, e.payload.weather);
     const searchActive = !!(navSearchEl && navSearchEl.value.trim());
-    if (searchActive || ["general", "appearance", "pet", "weather", "ai", "productivity", "utilities"].includes(currentPage)) {
+    if (searchActive || ["general", "appearance", "deck", "pet", "weather", "ai", "productivity", "utilities"].includes(currentPage)) {
       renderPage();
     }
   });
 
-  await listen("island-file-changed", (e) => {
+  await listen("island-file-changed", async (e) => {
     if (isSavingFromHere) return;
     const fn = e.payload?.filename;
-    const content = e.payload?.content;
+    if (!fn || !["settings.txt", "water.txt", "weather.txt"].includes(fn)) return;
+    let content = e.payload?.content;
+    if (typeof content !== "string" || content === "") {
+      content = await invoke("load_data_file", { filename: fn }).catch(() => "");
+    }
     if (!content) return;
     try {
       if (fn === "settings.txt") {
@@ -3074,6 +4134,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   });
 
   applySettingsWindowTheme();
+  invoke("set_clipboard_monitoring", { enable: S.clipboard !== false }).catch(() => {});
   renderNav();
   updateNavHistButtons();
   renderPage();
